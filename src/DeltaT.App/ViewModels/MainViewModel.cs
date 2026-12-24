@@ -257,7 +257,11 @@ public partial class MainViewModel : ObservableObject
     private void UpdateSensorNotice()
     {
         string notice = "";
-        if (_monitor.IsPaused)
+        if (_monitor.PowerPaused)
+        {
+            notice = "POWER SAVING. Monitoring needs AC power, 40% charge and Energy Saver off.";
+        }
+        else if (_monitor.IsPaused)
         {
             notice = "MONITORING PAUSED. Resume from the tray menu; readings below are frozen";
         }

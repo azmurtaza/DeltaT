@@ -155,7 +155,6 @@ public partial class App : Application
             return;
         }
 
-        if (_quitting) return;
         if (!minimized)
             ShowMainWindow();
 
@@ -410,12 +409,6 @@ public partial class App : Application
     {
         _db = new DeltaTDb(dbPath);
         _settings = new SettingsStore(_db);
-        if (!simulate && args.Contains("--minimized", StringComparer.OrdinalIgnoreCase)
-            && _settings.GetBool(SettingsKeys.QuitOnBattery, false) && SavingPower())
-        {
-            Quit();
-            return;
-        }
         _diagnosticLog!.Configure(_settings.GetBool(SettingsKeys.DiagnosticLoggingEnabled, true));
         TimeFormat.Use12Hour = _settings.GetBool(SettingsKeys.Clock12Hour, false);
         if (_uishotDir is not null)
@@ -468,7 +461,7 @@ public partial class App : Application
         // Honour a user who paused background capture (frame-stutter concerns during
         // gaming). The screenshot harness always samples so the demo views fill in.
         if (_uishotDir is null)
-            _monitor.IsPaused = !_settings.GetBool(SettingsKeys.CaptureEnabled, true);
+            _monitor.ManuallyPaused = !_settings.GetBool(SettingsKeys.CaptureEnabled, true);
         // Learned rows are tagged with the cooling setup in use, so a cooler pad turned down
         // never blends with the baseline learned at full airflow. Read through a lambda because
         // the coordinator that owns the setups is built on the next line.
@@ -490,16 +483,15 @@ public partial class App : Application
         var deviceVm = new DeviceViewModel(machine, profile, () => _monitor.Latest, _ambient, _settings);
         if (!simulate)
         {
-            // A deliberate launch on battery is allowed until the next power transition.
-            _onBattery = PowerManager.PowerSupplyStatus == PowerSupplyStatus.NotPresent;
-            _savingEnergy = PowerManager.EnergySaverStatus == EnergySaverStatus.On;
             PowerManager.PowerSupplyStatusChanged += PowerChanged;
             PowerManager.EnergySaverStatusChanged += PowerChanged;
+            PowerManager.RemainingChargePercentChanged += PowerChanged;
+            PowerManager.BatteryStatusChanged += PowerChanged;
             _watchingPower = true;
             settingsVm.PropertyChanged += (_, change) =>
             {
-                if (change.PropertyName == nameof(SettingsViewModel.QuitOnBattery) && settingsVm.QuitOnBattery)
-                    Dispatcher.InvokeAsync(() => CheckPower(true));
+                if (change.PropertyName is nameof(SettingsViewModel.PauseOnBattery) or nameof(SettingsViewModel.CaptureEnabled))
+                    UpdatePowerPause();
             };
         }
         var onboarding = new OnboardingViewModel(_settings, _ambient, machine);
@@ -537,6 +529,7 @@ public partial class App : Application
         }
         _monitor.SnapshotCaptured += ComputeOnFirstSnapshot;
 
+        UpdatePowerPause();
         _monitor.Start();
         // Screenshot runs keep the seeded weather; a live fetch would overwrite it
         // (and possibly shift the ambient band) mid-capture.
@@ -832,26 +825,19 @@ public partial class App : Application
         new Views.DonateWindow { Owner = _window }.ShowDialog();
 
     private bool _watchingPower;
-    private bool _onBattery;
-    private bool _savingEnergy;
-
-    private static bool SavingPower() =>
-        PowerManager.PowerSupplyStatus == PowerSupplyStatus.NotPresent ||
-        PowerManager.EnergySaverStatus == EnergySaverStatus.On;
 
     private void PowerChanged(object? sender, object args) =>
-        Dispatcher.InvokeAsync(() => CheckPower(false));
+        Dispatcher.InvokeAsync(UpdatePowerPause);
 
-    private void CheckPower(bool justEnabled)
+    private void UpdatePowerPause()
     {
-        if (_quitting) return;
-        bool battery = PowerManager.PowerSupplyStatus == PowerSupplyStatus.NotPresent;
-        bool saver = PowerManager.EnergySaverStatus == EnergySaverStatus.On;
-        bool shouldQuit = (battery && (justEnabled || !_onBattery)) || (saver && (justEnabled || !_savingEnergy));
-        _onBattery = battery;
-        _savingEnergy = saver;
-        if (shouldQuit && _settings!.GetBool(SettingsKeys.QuitOnBattery, false))
-            Quit();
+        if (_quitting || !_watchingPower) return;
+        _monitor!.UpdatePowerPause(
+            _settings!.GetBool(SettingsKeys.PauseOnBattery, false),
+            PowerManager.PowerSupplyStatus != PowerSupplyStatus.NotPresent,
+            PowerManager.EnergySaverStatus == EnergySaverStatus.On,
+            PowerManager.BatteryStatus == BatteryStatus.NotPresent ? null : PowerManager.RemainingChargePercent);
+        _tray?.RefreshPauseState();
     }
 
     public void Quit()
@@ -867,6 +853,8 @@ public partial class App : Application
         {
             PowerManager.PowerSupplyStatusChanged -= PowerChanged;
             PowerManager.EnergySaverStatusChanged -= PowerChanged;
+            PowerManager.RemainingChargePercentChanged -= PowerChanged;
+            PowerManager.BatteryStatusChanged -= PowerChanged;
         }
         _scoreTimer?.Stop();
         _remarks?.Dispose();

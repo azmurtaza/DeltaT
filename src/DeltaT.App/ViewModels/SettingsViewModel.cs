@@ -75,7 +75,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _autoUpdateEnabled;
     [ObservableProperty] private bool _checkingUpdate;
     [ObservableProperty] private bool _captureEnabled;
-    [ObservableProperty] private bool _quitOnBattery;
+    [ObservableProperty] private bool _pauseOnBattery;
     [ObservableProperty] private double _cpuConcernC;
     [ObservableProperty] private double _gpuConcernC;
     [ObservableProperty] private bool _headroomWarnings;
@@ -128,7 +128,7 @@ public partial class SettingsViewModel : ObservableObject
         _autostartEnabled = AutostartAvailable && AutostartService.IsEnabled();
         _autoUpdateEnabled = updates.AutoUpdateEnabled;
         _captureEnabled = settings.GetBool(SettingsKeys.CaptureEnabled, true);
-        _quitOnBattery = settings.GetBool(SettingsKeys.QuitOnBattery, false);
+        _pauseOnBattery = settings.GetBool(SettingsKeys.PauseOnBattery, false);
         _diagnosticLoggingEnabled = settings.GetBool(SettingsKeys.DiagnosticLoggingEnabled, true);
 
         // Custom warning limits. The field shows the profile's own concern number as the
@@ -382,7 +382,12 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnCaptureEnabledChanged(bool value)
     {
         _settings.SetBool(SettingsKeys.CaptureEnabled, value);
-        _monitor.IsPaused = !value;
+        _monitor.ManuallyPaused = !value;
+        if (value && _monitor.PowerPaused)
+        {
+            StatusText = "Monitoring is enabled but paused for power saving.";
+            return;
+        }
         StatusText = value
             ? "Background monitoring on. DeltaT samples your sensors and keeps learning."
             : "Background monitoring paused. No sensor polling until you switch it back on, so nothing can touch in-game performance.";
@@ -420,7 +425,7 @@ public partial class SettingsViewModel : ObservableObject
 
     partial void OnNotificationsEnabledChanged(bool value) => _settings.SetBool(SettingsKeys.NotificationsEnabled, value);
 
-    partial void OnQuitOnBatteryChanged(bool value) => _settings.SetBool(SettingsKeys.QuitOnBattery, value);
+    partial void OnPauseOnBatteryChanged(bool value) => _settings.SetBool(SettingsKeys.PauseOnBattery, value);
 
     partial void OnAutostartEnabledChanged(bool value)
     {

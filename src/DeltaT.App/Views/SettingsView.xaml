@@ -172,13 +172,13 @@
                             <Grid Style="{StaticResource SettingRow}">
                                 <StackPanel Margin="0,0,54,0">
                                     <TextBlock Style="{StaticResource Text.Body}" FontSize="12.5" TextWrapping="Wrap"
-                                               Text="Quit on battery or Energy Saver"/>
+                                               Text="Pause on battery or Energy Saver"/>
                                     <TextBlock Style="{StaticResource Text.Dim}" FontSize="11" TextWrapping="Wrap"
-                                               Text="Closes DeltaT completely. Reopen it manually to resume."/>
+                                               Text="Resumes when plugged in at 40% or higher with Energy Saver off."/>
                                 </StackPanel>
                                 <CheckBox Style="{StaticResource Toggle}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                          AutomationProperties.Name="Quit on battery or Energy Saver"
-                                          IsChecked="{Binding QuitOnBattery}"/>
+                                          AutomationProperties.Name="Pause on battery or Energy Saver"
+                                          IsChecked="{Binding PauseOnBattery}"/>
                             </Grid>
                             <Grid Style="{StaticResource SettingRow}">
                                 <StackPanel>

@@ -200,6 +200,29 @@ public class CooldownTrackerTests
 public class ThrottleDetectionTests
 {
     [Fact]
+    public void PowerPauseWaitsForAcChargeAndSaverAndRespectsManualPause()
+    {
+        var monitor = new MonitoringService(new ScriptedSource());
+        monitor.UpdatePowerPause(true, false, false, 80);
+        Assert.True(monitor.IsPaused);
+        monitor.UpdatePowerPause(true, true, false, 39);
+        Assert.True(monitor.IsPaused);
+        monitor.UpdatePowerPause(true, true, true, 40);
+        Assert.True(monitor.IsPaused);
+        monitor.UpdatePowerPause(true, true, false, 40);
+        Assert.False(monitor.IsPaused);
+        monitor.ManuallyPaused = true;
+        monitor.UpdatePowerPause(true, false, true, 20);
+        monitor.UpdatePowerPause(true, true, false, 65);
+        Assert.True(monitor.IsPaused);
+        monitor.ManuallyPaused = false;
+        monitor.UpdatePowerPause(false, false, true, 5);
+        Assert.False(monitor.IsPaused);
+        monitor.UpdatePowerPause(true, true, false, null);
+        Assert.False(monitor.IsPaused);
+    }
+
+    [Fact]
     public void ThrottleEdge_FiresOnce_ThenRespectsCooldown()
     {
         var source = new ScriptedSource();

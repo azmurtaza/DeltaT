@@ -64,14 +64,8 @@ public sealed class TrayManager : IDisposable
         _pauseItem = new MenuItem { Header = "Pause monitoring" };
         _pauseItem.Click += (_, _) =>
         {
-            _monitor.IsPaused = !_monitor.IsPaused;
-            _pauseItem.Header = _monitor.IsPaused ? "Resume monitoring" : "Pause monitoring";
-            if (_monitor.IsPaused)
-            {
-                // The menu can only be clicked after the constructor finished.
-                _tray!.ToolTipText = "Monitoring paused";
-                _lastTooltip = "";
-            }
+            _monitor.ManuallyPaused = !_monitor.ManuallyPaused;
+            RefreshPauseState();
         };
 
         _coolingItem = new MenuItem { Header = "Cooling setup" };
@@ -98,6 +92,7 @@ public sealed class TrayManager : IDisposable
             IconSource = RenderIcon(null),
         };
         _tray.TrayLeftMouseUp += (_, _) => showWindow();
+        RefreshPauseState();
         RebuildCoolingMenu();
 
         // A clicked toast should take the user somewhere useful, not just sit there. A
@@ -160,6 +155,18 @@ public sealed class TrayManager : IDisposable
             remark.Severity == DeltaT.Core.Remarks.RemarkSeverity.Alert ? BalloonIcon.Error : BalloonIcon.Warning);
     }
 
+    public void RefreshPauseState()
+    {
+        _pauseItem.IsEnabled = !_monitor.PowerPaused;
+        _pauseItem.Header = _monitor.PowerPaused ? "Paused for power saving"
+            : _monitor.ManuallyPaused ? "Resume monitoring" : "Pause monitoring";
+        if (_monitor.IsPaused)
+        {
+            _tray.ToolTipText = _monitor.PowerPaused ? "Monitoring paused for power saving" : "Monitoring paused";
+            _lastTooltip = "";
+        }
+    }
+
     private void OnSnapshot(SensorSnapshot snap)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -213,7 +220,8 @@ public sealed class TrayManager : IDisposable
                 Interlocked.Exchange(ref _uiHopQueued, 0);
                 if (_pendingTooltip is not { } tip)
                     return;
-                _tray.ToolTipText = tip;
+                if (!_monitor.IsPaused)
+                    _tray.ToolTipText = tip;
                 if (_pendingRedraw)
                 {
                     _pendingRedraw = false;

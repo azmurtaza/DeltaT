@@ -75,7 +75,17 @@ public sealed class MonitoringService : IAsyncDisposable
 
     public TimeSpan Interval => _interval;
 
-    public bool IsPaused { get; set; }
+    private volatile bool _manualPause;
+    private volatile bool _powerPause;
+    public bool ManuallyPaused { get => _manualPause; set => _manualPause = value; }
+    public bool PowerPaused => _powerPause;
+    public bool IsPaused => _manualPause || _powerPause;
+
+    // A power transition must never cancel a pause requested by the user.
+    public void UpdatePowerPause(bool enabled, bool pluggedIn, bool energySaver, int? chargePercent)
+    {
+        _powerPause = enabled && (!pluggedIn || energySaver || chargePercent is < 40);
+    }
 
     /// <summary>How long after DeltaT's own load stops the machine is still considered to be
     /// under it. The die is at synthetic temperature for a while after the burner exits, and
