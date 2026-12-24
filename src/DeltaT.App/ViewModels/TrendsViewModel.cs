@@ -20,10 +20,17 @@ public partial class TrendsViewModel : ObservableObject
 
     private readonly TelemetryRepository _repo;
     private readonly Dispatcher _dispatcher;
+    private SensorSnapshot? _latestSnapshot;
 
     public string[] Kinds { get; } = KindTabs.Select(k => k.Label).ToArray();
 
-    [ObservableProperty] private int _selectedKindIndex;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowClock), nameof(ClockLabel))]
+    private int _selectedKindIndex;
+    [ObservableProperty] private string _clockText = "--";
+
+    public bool ShowClock => SelectedKindIndex is 0 or 1;
+    public string ClockLabel => SelectedKindIndex == 0 ? "FASTEST CORE" : "GRAPHICS CLOCK";
     [ObservableProperty] private string _range = "24h";
     [ObservableProperty] private IReadOnlyList<ChartPoint>? _points;
     [ObservableProperty] private IReadOnlyList<ChartPoint>? _ambientPoints;
@@ -47,7 +54,18 @@ public partial class TrendsViewModel : ObservableObject
         _dispatcher = System.Windows.Application.Current.Dispatcher;
     }
 
-    partial void OnSelectedKindIndexChanged(int value) => _ = RefreshAsync();
+    partial void OnSelectedKindIndexChanged(int value)
+    {
+        UpdateClock(_latestSnapshot);
+        _ = RefreshAsync();
+    }
+
+    public void UpdateClock(SensorSnapshot? snapshot)
+    {
+        _latestSnapshot = snapshot;
+        ComponentKind kind = KindTabs[Math.Clamp(SelectedKindIndex, 0, KindTabs.Length - 1)].Kind;
+        ClockText = snapshot?.Find(kind)?.CoreClockMhz is { } mhz ? $"{mhz / 1000:0.00} GHz" : "--";
+    }
 
     /// <summary>A normal range button was picked: leave compare mode and show history.</summary>
     [RelayCommand]
@@ -95,7 +113,7 @@ public partial class TrendsViewModel : ObservableObject
 
     private async Task RefreshHistoryAsync()
     {
-        ChartTitle = "Thermal history";
+        ChartTitle = ShowClock ? "Thermal history · hover for power" : "Thermal history";
         ComponentKind kind = KindTabs[Math.Clamp(SelectedKindIndex, 0, KindTabs.Length - 1)].Kind;
         string range = Range;
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -115,7 +133,13 @@ public partial class TrendsViewModel : ObservableObject
             foreach (SeriesPoint p in series)
             {
                 if (p.TempAvg is not { } avg) continue;
-                pts.Add(new ChartPoint(p.Ts, avg, p.TempMin ?? avg, p.TempMax ?? avg));
+                string? power = null;
+                if (kind is ComponentKind.Cpu or ComponentKind.GpuDiscrete)
+                {
+                    string interval = resolution == "minute" ? "1 min" : "1 h";
+                    power = p.PowerW is { } watts ? $"{interval} avg {watts:0.#} W" : "power --";
+                }
+                pts.Add(new ChartPoint(p.Ts, avg, p.TempMin ?? avg, p.TempMax ?? avg, power));
                 if (p.Ambient is { } a)
                     amb.Add(new ChartPoint(p.Ts, a, a, a));
             }

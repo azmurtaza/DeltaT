@@ -19,6 +19,7 @@ using DeltaT.Core.Scoring;
 using DeltaT.Core.Storage;
 using DeltaT.Core.Updates;
 using DeltaT.Core.Weather;
+using Windows.System.Power;
 
 namespace DeltaT.App;
 
@@ -38,6 +39,7 @@ public partial class App : Application
     private RemarksCoordinator? _remarks;
     private UpdateService? _updates;
     private FeedbackService? _feedback;
+    private DiagnosticLog? _diagnosticLog;
     private TrayManager? _tray;
     private MainViewModel? _vm;
     private MainWindow? _window;
@@ -45,6 +47,7 @@ public partial class App : Application
     private bool _quitting;
     private bool _trayHintShown;
     private string? _uishotDir;
+    private string? _uishotDbDir;
     private DeltaT.Core.Updates.WhatsNewRelease? _pendingWhatsNew;
     private FingerprintWindow? _fingerprintWindow;
     private FeedbackWindow? _feedbackWindow;
@@ -64,9 +67,9 @@ public partial class App : Application
             return;
         }
 
-        DeltaTDb.MigrateLegacyStore();
-
         bool simulate = e.Args.Any(a => a.StartsWith("--simulate", StringComparison.OrdinalIgnoreCase));
+        if (!simulate)
+            DeltaTDb.MigrateLegacyStore();
         bool minimized = e.Args.Contains("--minimized", StringComparer.OrdinalIgnoreCase);
         bool noElevate = e.Args.Contains("--no-elevate", StringComparer.OrdinalIgnoreCase);
         _uishotDir = e.Args.FirstOrDefault(a => a.StartsWith("--uishot=", StringComparison.OrdinalIgnoreCase))?[9..];
@@ -119,6 +122,16 @@ public partial class App : Application
             }
         }
 
+        string dbPath = simulate ? SimulatedDbPath() : DeltaTDb.DefaultPath();
+        if (simulate && _uishotDir is not null)
+        {
+            _uishotDbDir = Directory.CreateTempSubdirectory("DeltaT-uishot-").FullName;
+            dbPath = Path.Combine(_uishotDbDir, "deltat.db");
+        }
+        _diagnosticLog = new DiagnosticLog(Path.ChangeExtension(dbPath, ".log"));
+        try { _diagnosticLog.TrimLegacyLog(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+
         DispatcherUnhandledException += (_, ex) =>
         {
             Log("dispatcher", ex.Exception);
@@ -128,18 +141,21 @@ public partial class App : Application
 
         try
         {
-            ComposeAndStart(simulate, e.Args);
+            ComposeAndStart(simulate, dbPath, e.Args);
         }
         catch (Exception ex)
         {
-            Log("startup", ex);
+            string details = Log("startup", ex)
+                ? $"\n\nDetails were written to {_diagnosticLog.Path}."
+                : "";
             MessageBox.Show(
-                $"DeltaT couldn't start its sensor engine.\n\n{ex.Message}\n\nDetails were written to {LogPath}.",
+                $"DeltaT couldn't start its sensor engine.\n\n{ex.Message}{details}",
                 "DeltaT", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown();
             return;
         }
 
+        if (_quitting) return;
         if (!minimized)
             ShowMainWindow();
 
@@ -264,6 +280,11 @@ public partial class App : Application
                 if (page == "remarks") await _vm!.RemarksFeed.RefreshAsync();
                 await Shot(win, page);
             }
+            if (win.ContentHost.Content is SettingsView settingsView)
+            {
+                settingsView.SettingsScroll.ScrollToBottom();
+                await Shot(win, "settings_data");
+            }
 
             // Onboarding renders offscreen (the real one only exists on first run).
             var onboarding = new Border
@@ -385,10 +406,17 @@ public partial class App : Application
         }
     }
 
-    private void ComposeAndStart(bool simulate, string[] args)
+    private void ComposeAndStart(bool simulate, string dbPath, string[] args)
     {
-        _db = new DeltaTDb(simulate ? SimulatedDbPath() : null);
+        _db = new DeltaTDb(dbPath);
         _settings = new SettingsStore(_db);
+        if (!simulate && args.Contains("--minimized", StringComparer.OrdinalIgnoreCase)
+            && _settings.GetBool(SettingsKeys.QuitOnBattery, false) && SavingPower())
+        {
+            Quit();
+            return;
+        }
+        _diagnosticLog!.Configure(_settings.GetBool(SettingsKeys.DiagnosticLoggingEnabled, true));
         TimeFormat.Use12Hour = _settings.GetBool(SettingsKeys.Clock12Hour, false);
         if (_uishotDir is not null)
             _settings.SetBool(SettingsKeys.FirstRunDone, true); // uishot wants the real screens, not onboarding
@@ -457,8 +485,23 @@ public partial class App : Application
         _updates.ReconcileLastAttempt();
         _feedback = new FeedbackService(machine, IsElevated());
         var settingsVm = new SettingsViewModel(_settings, _ambient, _scores, machine, profile, _db,
-            _updates, _monitor, () => _monitor.Latest, simulate, showUpdatesPanel: _uishotDir is not null);
+            _updates, _monitor, _diagnosticLog, () => _monitor.Latest, simulate,
+            showUpdatesPanel: _uishotDir is not null);
         var deviceVm = new DeviceViewModel(machine, profile, () => _monitor.Latest, _ambient, _settings);
+        if (!simulate)
+        {
+            // A deliberate launch on battery is allowed until the next power transition.
+            _onBattery = PowerManager.PowerSupplyStatus == PowerSupplyStatus.NotPresent;
+            _savingEnergy = PowerManager.EnergySaverStatus == EnergySaverStatus.On;
+            PowerManager.PowerSupplyStatusChanged += PowerChanged;
+            PowerManager.EnergySaverStatusChanged += PowerChanged;
+            _watchingPower = true;
+            settingsVm.PropertyChanged += (_, change) =>
+            {
+                if (change.PropertyName == nameof(SettingsViewModel.QuitOnBattery) && settingsVm.QuitOnBattery)
+                    Dispatcher.InvokeAsync(() => CheckPower(true));
+            };
+        }
         var onboarding = new OnboardingViewModel(_settings, _ambient, machine);
 
         _vm = new MainViewModel(machine, profile, _monitor, _ambient, _scores, _settings,
@@ -788,6 +831,29 @@ public partial class App : Application
     public void OpenDonateWindow() =>
         new Views.DonateWindow { Owner = _window }.ShowDialog();
 
+    private bool _watchingPower;
+    private bool _onBattery;
+    private bool _savingEnergy;
+
+    private static bool SavingPower() =>
+        PowerManager.PowerSupplyStatus == PowerSupplyStatus.NotPresent ||
+        PowerManager.EnergySaverStatus == EnergySaverStatus.On;
+
+    private void PowerChanged(object? sender, object args) =>
+        Dispatcher.InvokeAsync(() => CheckPower(false));
+
+    private void CheckPower(bool justEnabled)
+    {
+        if (_quitting) return;
+        bool battery = PowerManager.PowerSupplyStatus == PowerSupplyStatus.NotPresent;
+        bool saver = PowerManager.EnergySaverStatus == EnergySaverStatus.On;
+        bool shouldQuit = (battery && (justEnabled || !_onBattery)) || (saver && (justEnabled || !_savingEnergy));
+        _onBattery = battery;
+        _savingEnergy = saver;
+        if (shouldQuit && _settings!.GetBool(SettingsKeys.QuitOnBattery, false))
+            Quit();
+    }
+
     public void Quit()
     {
         _quitting = true;
@@ -797,6 +863,11 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _quitting = true;
+        if (_watchingPower)
+        {
+            PowerManager.PowerSupplyStatusChanged -= PowerChanged;
+            PowerManager.EnergySaverStatusChanged -= PowerChanged;
+        }
         _scoreTimer?.Stop();
         _remarks?.Dispose();
         _tray?.Dispose();
@@ -807,19 +878,15 @@ public partial class App : Application
         _showWait?.Unregister(null);
         _showSignal?.Dispose();
         _mutex?.Dispose();
+        if (_uishotDbDir is { } dir)
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(dir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
         base.OnExit(e);
     }
 
-    private static string LogPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeltaT", "deltat.log");
-
-    private static void Log(string area, Exception? ex)
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-            File.AppendAllText(LogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {area}: {ex}\n");
-        }
-        catch { }
-    }
+    private bool Log(string area, Exception? ex) =>
+        _diagnosticLog?.TryWrite(area, ex?.ToString() ?? "No exception details", DateTimeOffset.UtcNow) == true;
 }

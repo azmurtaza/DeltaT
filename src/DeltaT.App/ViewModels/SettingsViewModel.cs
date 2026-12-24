@@ -24,6 +24,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly DeltaTDb _db;
     private readonly UpdateService _updates;
     private readonly MonitoringService _monitor;
+    private readonly DiagnosticLog _diagnosticLog;
     private readonly bool _simulated;
     private readonly double _cpuConcernDefault;
     private readonly double _gpuConcernDefault;
@@ -74,10 +75,13 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _autoUpdateEnabled;
     [ObservableProperty] private bool _checkingUpdate;
     [ObservableProperty] private bool _captureEnabled;
+    [ObservableProperty] private bool _quitOnBattery;
     [ObservableProperty] private double _cpuConcernC;
     [ObservableProperty] private double _gpuConcernC;
     [ObservableProperty] private bool _headroomWarnings;
     [ObservableProperty] private string _dbText = "";
+    [ObservableProperty] private bool _diagnosticLoggingEnabled;
+    [ObservableProperty] private string _diagnosticLogSize = "";
     [ObservableProperty] private string _statusText = "";
 
     // The kernel driver DeltaT reads CPU thermal registers through. Shown as a state, not a
@@ -94,7 +98,8 @@ public partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(
         SettingsStore settings, AmbientService ambient, ScoreCoordinator scores,
         MachineIdentity machine, ThermalProfile profile, DeltaTDb db,
-        UpdateService updates, MonitoringService monitor, Func<SensorSnapshot?> latest, bool simulated,
+        UpdateService updates, MonitoringService monitor, DiagnosticLog diagnosticLog,
+        Func<SensorSnapshot?> latest, bool simulated,
         bool showUpdatesPanel = false)
     {
         _settings = settings;
@@ -103,6 +108,7 @@ public partial class SettingsViewModel : ObservableObject
         _db = db;
         _updates = updates;
         _monitor = monitor;
+        _diagnosticLog = diagnosticLog;
         _simulated = simulated;
 
         AutostartAvailable = !simulated;
@@ -122,6 +128,8 @@ public partial class SettingsViewModel : ObservableObject
         _autostartEnabled = AutostartAvailable && AutostartService.IsEnabled();
         _autoUpdateEnabled = updates.AutoUpdateEnabled;
         _captureEnabled = settings.GetBool(SettingsKeys.CaptureEnabled, true);
+        _quitOnBattery = settings.GetBool(SettingsKeys.QuitOnBattery, false);
+        _diagnosticLoggingEnabled = settings.GetBool(SettingsKeys.DiagnosticLoggingEnabled, true);
 
         // Custom warning limits. The field shows the profile's own concern number as the
         // starting point; setting it back to (near) that number means "use the default".
@@ -148,6 +156,7 @@ public partial class SettingsViewModel : ObservableObject
             DbText = info.Exists ? $"{_db.DbPath}\n{info.Length / 1024.0 / 1024.0:0.##} MB" : _db.DbPath;
         }
         catch { DbText = _db.DbPath; }
+        RefreshDiagnosticLogSize();
 
         SensorDriverText = _simulated
             ? "Simulated sensors; no driver in use."
@@ -155,6 +164,43 @@ public partial class SettingsViewModel : ObservableObject
                 ? $"PawnIO {PawnIoStatus.Version?.ToString(3) ?? "installed"}. CPU thermal registers readable."
                 : PawnIoStatus.MissingMessage;
         OnPropertyChanged(nameof(SensorDriverMissing));
+    }
+
+    partial void OnDiagnosticLoggingEnabledChanged(bool value)
+    {
+        _settings.SetBool(SettingsKeys.DiagnosticLoggingEnabled, value);
+        _diagnosticLog.Configure(value);
+        RefreshDiagnosticLogSize();
+    }
+
+    private void RefreshDiagnosticLogSize()
+    {
+        try
+        {
+            long bytes = _diagnosticLog.SizeBytes;
+            DiagnosticLogSize = bytes < 1024 * 1024
+                ? $"{bytes / 1024.0:0.##} KiB"
+                : $"{bytes / (1024.0 * 1024):0.##} MiB";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            DiagnosticLogSize = "--";
+        }
+    }
+
+    [RelayCommand]
+    private void ClearDiagnosticLogs()
+    {
+        try
+        {
+            _diagnosticLog.Clear();
+            StatusText = "Diagnostic logs cleared.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText = $"Could not clear diagnostic logs. {ex.Message}";
+        }
+        RefreshDiagnosticLogSize();
     }
 
     /// <summary>Send the user to PawnIO's official page rather than downloading and running a
@@ -373,6 +419,8 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnCloseToTrayChanged(bool value) => _settings.SetBool(SettingsKeys.CloseToTray, value);
 
     partial void OnNotificationsEnabledChanged(bool value) => _settings.SetBool(SettingsKeys.NotificationsEnabled, value);
+
+    partial void OnQuitOnBatteryChanged(bool value) => _settings.SetBool(SettingsKeys.QuitOnBattery, value);
 
     partial void OnAutostartEnabledChanged(bool value)
     {

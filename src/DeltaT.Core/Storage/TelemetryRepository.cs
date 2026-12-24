@@ -50,7 +50,7 @@ public sealed record BucketStat(
     // Mean package power the OTHER paste component drew over the same minutes.
     double? CoPowerAvg = null);
 
-public sealed record SeriesPoint(long Ts, double? TempAvg, double? TempMin, double? TempMax, double? LoadAvg, double? Ambient);
+public sealed record SeriesPoint(long Ts, double? TempAvg, double? TempMin, double? TempMax, double? LoadAvg, double? Ambient, double? PowerW = null);
 
 /// <summary>One (week, load bucket, ambient band) loaded-cell aggregate — the raw
 /// material for long-term drift/step detection. DeltaAvg is the mean rise-over-ambient.</summary>
@@ -813,20 +813,22 @@ public sealed class TelemetryRepository
         cmd.CommandText = resolution switch
         {
             "raw" => $"""
-                SELECT ts, temp, temp, temp, load, ambient FROM samples
+                SELECT ts, temp, temp, temp, load, ambient, power FROM samples
                 WHERE kind=$kind {nameFilter} AND ts BETWEEN $from AND $to AND temp IS NOT NULL
                 ORDER BY ts;
                 """,
             "minute" => $"""
                 SELECT minute, SUM(temp_sum)/SUM(n), MIN(temp_min), MAX(temp_max), SUM(load_sum)/SUM(n),
-                       CASE WHEN SUM(delta_n) > 0 THEN SUM(temp_sum)/SUM(n) - SUM(delta_sum)/SUM(delta_n) END
+                       CASE WHEN SUM(delta_n) > 0 THEN SUM(temp_sum)/SUM(n) - SUM(delta_sum)/SUM(delta_n) END,
+                       SUM(power_sum)/NULLIF(SUM(power_n), 0)
                 FROM agg_minute
                 WHERE kind=$kind {nameFilter} AND minute BETWEEN $from AND $to
                 GROUP BY minute ORDER BY minute;
                 """,
             _ => $"""
                 SELECT hour, SUM(temp_sum)/SUM(n), MIN(temp_min), MAX(temp_max), SUM(load_sum)/SUM(n),
-                       CASE WHEN SUM(delta_n) > 0 THEN SUM(temp_sum)/SUM(n) - SUM(delta_sum)/SUM(delta_n) END
+                       CASE WHEN SUM(delta_n) > 0 THEN SUM(temp_sum)/SUM(n) - SUM(delta_sum)/SUM(delta_n) END,
+                       SUM(power_sum)/NULLIF(SUM(power_n), 0)
                 FROM agg_hour
                 WHERE kind=$kind {nameFilter} AND hour BETWEEN $from AND $to
                 GROUP BY hour ORDER BY hour;
@@ -847,7 +849,8 @@ public sealed class TelemetryRepository
                 reader.IsDBNull(2) ? null : reader.GetDouble(2),
                 reader.IsDBNull(3) ? null : reader.GetDouble(3),
                 reader.IsDBNull(4) ? null : reader.GetDouble(4),
-                reader.IsDBNull(5) ? null : reader.GetDouble(5)));
+                reader.IsDBNull(5) ? null : reader.GetDouble(5),
+                reader.IsDBNull(6) ? null : reader.GetDouble(6)));
         }
         return list;
     }

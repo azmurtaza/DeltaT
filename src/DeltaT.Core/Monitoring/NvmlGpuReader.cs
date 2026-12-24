@@ -4,16 +4,17 @@ using System.Text;
 namespace DeltaT.Core.Monitoring;
 
 /// <summary>One NVML sample: the fast-moving values, straight from the driver.</summary>
-public readonly record struct NvmlSample(double? TemperatureC, double? LoadPercent, double? PowerW);
+public readonly record struct NvmlSample(double? TemperatureC, double? LoadPercent, double? PowerW,
+    double? GraphicsClockMhz = null);
 
-/// <summary>Reads GPU temperature, load and package power straight from NVIDIA's own
+/// <summary>Reads GPU temperature, load, package power and graphics clock from NVIDIA's own
 /// management library (<c>nvml.dll</c>, shipped with every NVIDIA driver) instead of going
 /// through LibreHardwareMonitor.
 ///
 /// Why this exists, in one number: LHM's NVIDIA update costs ~61 ms because it also pulls
-/// clocks, PCIe throughput, D3D engine counters and memory statistics that DeltaT never
-/// reads. NVML returns the three values DeltaT actually uses in ~0.19 ms, about 300x
-/// cheaper. At a 2 s sampling interval that alone was ~3% of a CPU core burned around the
+/// every clock domain, PCIe throughput, D3D engine counters and memory statistics. The
+/// original three NVML reads took ~0.19 ms, about 300x cheaper. At a 2 s sampling interval
+/// the LHM queries alone cost ~3% of a CPU core around the
 /// clock, and worse than the average suggests: it is a driver call taking a driver lock, so
 /// it lands in the middle of game frames (measured spikes to 200-570 ms). This is the same
 /// P/Invoke-the-driver's-own-library approach <see cref="GpuBurner"/> already uses for
@@ -38,6 +39,7 @@ public sealed class NvmlGpuReader : IDisposable
     private bool _initTried;
     private bool _dead;
     private bool _initialized;
+    private bool _graphicsClockAvailable = true;
 
     /// <summary>True once NVML is live and bound to a device: the caller can then poll the
     /// GPU at full rate and let LHM idle.</summary>
@@ -74,7 +76,26 @@ public sealed class NvmlGpuReader : IDisposable
         return new NvmlSample(
             temp is >= 0 and < 150 ? temp : null,
             load is >= 0 and <= 100 ? load : null,
-            watts is > 0 and < 500 ? Math.Round(watts.Value, 1) : null);
+            watts is > 0 and < 500 ? Math.Round(watts.Value, 1) : null,
+            ReadGraphicsClock());
+    }
+
+    private double? ReadGraphicsClock()
+    {
+        if (!_graphicsClockAvailable)
+            return null;
+        try
+        {
+            int result = GetClockInfo(_device, 0, out uint mhz); // NVML_CLOCK_GRAPHICS
+            if (result == 3) // NVML_ERROR_NOT_SUPPORTED
+                _graphicsClockAvailable = false;
+            return result == 0 && mhz is > 0 and <= 10000 ? mhz : null;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            _graphicsClockAvailable = false;
+            return null;
+        }
     }
 
     private void Init(string? gpuName)
@@ -193,4 +214,7 @@ public sealed class NvmlGpuReader : IDisposable
 
     [DllImport(Dll, EntryPoint = "nvmlDeviceGetPowerUsage")]
     private static extern int GetPowerUsage(IntPtr device, out uint milliwatts);
+
+    [DllImport(Dll, EntryPoint = "nvmlDeviceGetClockInfo")]
+    private static extern int GetClockInfo(IntPtr device, uint clockType, out uint mhz);
 }

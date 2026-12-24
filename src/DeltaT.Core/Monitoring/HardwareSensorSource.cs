@@ -230,7 +230,8 @@ public sealed class HardwareSensorSource : ISensorSource
                 HardwareType.Cpu => MapCpu(hw, ecFans.CpuRpm, ecFans.CpuTempC),
                 // NVML's sample only applies to the NVIDIA card; an AMD card is read from
                 // LHM exactly as before.
-                HardwareType.GpuNvidia => MapDiscreteGpu(hw, ecFans.GpuRpm, nv),
+                HardwareType.GpuNvidia => MapDiscreteGpu(hw, ecFans.GpuRpm,
+                    nv with { GraphicsClockMhz = hw.Name == nvidiaName ? nv.GraphicsClockMhz : null }),
                 // LHM reports an APU's integrated Radeon and a discrete Radeon card under the
                 // same HardwareType. Left as GpuDiscrete, an AMD APU (Radeon 760M / Vega /
                 // "Radeon Graphics") on a hybrid laptop became a SECOND discrete GPU and
@@ -340,6 +341,7 @@ public sealed class HardwareSensorSource : ISensorSource
         public ISensor? Package, CoreMax, CoreAvg, Tctl, Load, Power, PowerCores;
         public readonly List<ISensor> Cores = new();
         public readonly List<ISensor> Distances = new();
+        public readonly List<ISensor> CoreClocks = new();
         // Every temperature sensor on the package except the distance-to-TjMax
         // ones (which are gaps, not absolute temps): the vendor-agnostic safety net.
         public readonly List<ISensor> AllTemps = new();
@@ -389,6 +391,10 @@ public sealed class HardwareSensorSource : ISensorSource
                     break;
                 case SensorType.Power when sensor.Name == "CPU Cores":
                     s.PowerCores = sensor;
+                    break;
+                case SensorType.Clock when sensor.Name.StartsWith("CPU Core #", StringComparison.Ordinal)
+                                        || sensor.Name.StartsWith("Core #", StringComparison.Ordinal):
+                    s.CoreClocks.Add(sensor);
                     break;
             }
 
@@ -513,6 +519,9 @@ public sealed class HardwareSensorSource : ISensorSource
                 minDistance = v;
         }
         bool throttling = minDistance is { } dist && dist <= 1 || msrThrottling;
+        double? fastestCoreMhz = null;
+        foreach (ISensor core in s.CoreClocks)
+            fastestCoreMhz = MaxOf(fastestCoreMhz, Clock(core));
 
         return new ComponentReading(
             ComponentKind.Cpu, hw.Name,
@@ -529,7 +538,8 @@ public sealed class HardwareSensorSource : ISensorSource
             null,
             throttling,
             _cpuTjMax,
-            PowerLimit: powerLimit);
+            PowerLimit: powerLimit,
+            CoreClockMhz: fastestCoreMhz);
     }
 
     private static readonly TimeSpan FanPollInterval = TimeSpan.FromSeconds(6);
@@ -592,7 +602,7 @@ public sealed class HardwareSensorSource : ISensorSource
 
     private sealed class GpuSensors
     {
-        public ISensor? Core, HotSpot, Load;
+        public ISensor? Core, HotSpot, Load, GraphicsClock;
         /// <summary>Every power sensor the card exposes, best first. Read in order and the
         /// first with a live value wins.</summary>
         public readonly List<ISensor> Power = new();
@@ -619,6 +629,7 @@ public sealed class HardwareSensorSource : ISensorSource
             Core = Find(hw, SensorType.Temperature, "GPU Core"),
             HotSpot = Find(hw, SensorType.Temperature, "GPU Hot Spot"),
             Load = Find(hw, SensorType.Load, "GPU Core"),
+            GraphicsClock = Find(hw, SensorType.Clock, "GPU Core"),
         };
         foreach (string name in GpuPowerNames)
         {
@@ -680,8 +691,12 @@ public sealed class HardwareSensorSource : ISensorSource
             nv.PowerW ?? FirstWatts(s.Power),
             null,
             temp is { } t && t >= limit - 1,
-            limit);
+            limit,
+            CoreClockMhz: nv.GraphicsClockMhz ?? Clock(s.GraphicsClock));
     }
+
+    private static double? Clock(ISensor? sensor) =>
+        sensor?.Value is > 0 and <= 10000 and { } mhz ? mhz : null;
 
     /// <summary>An integrated GPU (Intel iGPU or an AMD APU's Radeon graphics). It is not a
     /// paste component and is not shown as a card or scored, so this reading exists mainly to

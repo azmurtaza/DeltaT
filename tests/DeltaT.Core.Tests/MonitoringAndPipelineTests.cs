@@ -24,10 +24,10 @@ internal static class Snap
 {
     public static readonly DateTimeOffset T0 = new(2026, 7, 1, 12, 0, 0, TimeSpan.Zero);
 
-    public static SensorSnapshot Cpu(DateTimeOffset ts, double temp, double load, bool throttling = false, bool onAc = true, double limit = 100) =>
+    public static SensorSnapshot Cpu(DateTimeOffset ts, double temp, double load, bool throttling = false, bool onAc = true, double limit = 100, double? power = null) =>
         new(ts, onAc, new[]
         {
-            new ComponentReading(ComponentKind.Cpu, "CPU", temp, null, load, null, null, null, throttling, limit),
+            new ComponentReading(ComponentKind.Cpu, "CPU", temp, null, load, null, power, null, throttling, limit),
         });
 }
 
@@ -580,6 +580,31 @@ public class TelemetryPipelineTests : IDisposable
         var series = _repo.GetSeries(ComponentKind.Cpu, "CPU",
             Snap.T0.AddMinutes(-1).ToUnixTimeSeconds(), Snap.T0.AddMinutes(5).ToUnixTimeSeconds(), "raw");
         Assert.Equal(7, series.Count);
+    }
+
+    [Fact]
+    public void PowerHistoryWeightsMeasuredSamplesAndPreservesMissingReadings()
+    {
+        var source = new ScriptedSource();
+        var monitor = new MonitoringService(source);
+        using var pipeline = new TelemetryPipeline(monitor, new FixedAmbient(), _repo);
+        var start = new DateTimeOffset(2026, 7, 1, 13, 0, 0, TimeSpan.Zero);
+        source.Enqueue(Snap.Cpu(start, 60, 20, power: 10));
+        source.Enqueue(Snap.Cpu(start.AddSeconds(10), 60, 20, power: 20));
+        source.Enqueue(Snap.Cpu(start.AddMinutes(1), 75, 80, power: 60));
+        source.Enqueue(Snap.Cpu(start.AddMinutes(2), 65, 20));
+        while (source.Remaining > 0)
+            monitor.Capture();
+        pipeline.Flush();
+        long ts = start.ToUnixTimeSeconds();
+        _repo.RollupHour(ts);
+        IReadOnlyList<SeriesPoint> Read(string resolution) =>
+            _repo.GetSeries(ComponentKind.Cpu, "CPU", ts, ts + 180, resolution);
+        Assert.Equal(10d, Read("raw")[0].PowerW);
+        var minutes = Read("minute");
+        Assert.Equal(15d, minutes[0].PowerW);
+        Assert.Null(minutes[2].PowerW);
+        Assert.Equal(30d, Assert.Single(Read("hour")).PowerW);
     }
 
     [Fact]

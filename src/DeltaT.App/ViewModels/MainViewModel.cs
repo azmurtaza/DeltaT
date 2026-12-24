@@ -222,6 +222,7 @@ public partial class MainViewModel : ObservableObject
     private void OnSnapshot(SensorSnapshot snap)
     {
         bool fahrenheit = _settings.GetBool(SettingsKeys.UnitsFahrenheit, false);
+        Trends.UpdateClock(snap);
 
         foreach (ComponentKind kind in CardOrder)
         {

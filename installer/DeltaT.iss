@@ -55,6 +55,11 @@ WizardStyle=modern
 ; ignores WM_CLOSE (close-to-tray), so Restart Manager can't unlock its files.
 CloseApplications=no
 
+#ifdef SignRelease
+SignTool=DeltaT
+SignedUninstaller=yes
+#endif
+
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 

@@ -6,7 +6,7 @@ using DeltaT.App.Services;
 
 namespace DeltaT.App.Controls;
 
-public readonly record struct ChartPoint(long Ts, double Avg, double Min, double Max);
+public readonly record struct ChartPoint(long Ts, double Avg, double Min, double Max, string? PowerReadout = null);
 
 public readonly record struct ChartMarker(long Ts, string Label, Color Color);
 
@@ -483,12 +483,15 @@ public sealed class TimeSeriesChart : FrameworkElement
             .ToString(span.TotalHours <= 26 ? TimeFormat.TimeOnly : TimeFormat.DateAndTime, CultureInfo.InvariantCulture);
         string line1 = $"{when}   {traceValue:0.#}°  ({nearest.Min:0}–{nearest.Max:0}°)";
         string line2 = ambientAt is { } av ? $"outside {av:0.#}°   Δ {traceValue - av:+0.#;-0.#}°" : "";
+        // The plotted curve is smoothed. Read watts from the actual timestamp under the crosshair.
+        if (points[NearestIndex(points, nearest.Ts)].PowerReadout is { } power)
+            line2 = line2.Length == 0 ? power : $"{line2}   {power}";
         FormattedText t1f = Label(line1, MonoSemiFace, 11, TextBrush, dip);
         FormattedText t2f = Label(line2, MonoFace, 10.5, TextDimBrush, dip);
 
         double boxW = Math.Max(t1f.Width, t2f.Width) + 20;
         double boxH = 14 + t1f.Height + (line2.Length > 0 ? t2f.Height + 3 : 0);
-        double bx = Math.Clamp(cx + 12, MarginLeft, w - boxW - 4);
+        double bx = Math.Clamp(cx + 12, MarginLeft, Math.Max(MarginLeft, w - boxW - 4));
         double by = MarginTop + 6;
         dc.DrawRoundedRectangle(BoxBrush, BoxPen, new Rect(bx, by, boxW, boxH), 2, 2);
         dc.DrawText(t1f, new Point(bx + 10, by + 7));

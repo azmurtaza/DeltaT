@@ -13,7 +13,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -168,6 +168,17 @@
                                 </StackPanel>
                                 <CheckBox Style="{StaticResource Toggle}" HorizontalAlignment="Right" VerticalAlignment="Center"
                                           IsChecked="{Binding CaptureEnabled}"/>
+                            </Grid>
+                            <Grid Style="{StaticResource SettingRow}">
+                                <StackPanel Margin="0,0,54,0">
+                                    <TextBlock Style="{StaticResource Text.Body}" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="Quit on battery or Energy Saver"/>
+                                    <TextBlock Style="{StaticResource Text.Dim}" FontSize="11" TextWrapping="Wrap"
+                                               Text="Closes DeltaT completely. Reopen it manually to resume."/>
+                                </StackPanel>
+                                <CheckBox Style="{StaticResource Toggle}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Quit on battery or Energy Saver"
+                                          IsChecked="{Binding QuitOnBattery}"/>
                             </Grid>
                             <Grid Style="{StaticResource SettingRow}">
                                 <StackPanel>
@@ -404,6 +415,19 @@
                             <Button Style="{StaticResource Button.Ghost}" Content="EXPORT HISTORY AS CSV"
                                     HorizontalAlignment="Left" Margin="0,10,0,0"
                                     Command="{Binding ExportCsvCommand}"/>
+                            <Grid Style="{StaticResource SettingRow}" Margin="0,14,0,0">
+                                <StackPanel Margin="0,0,48,0">
+                                    <TextBlock Style="{StaticResource Text.Body}" FontSize="12.5" Text="Diagnostic logging"/>
+                                    <TextBlock Style="{StaticResource Text.Dim}" FontSize="11"
+                                               Text="{Binding DiagnosticLogSize}"/>
+                                </StackPanel>
+                                <CheckBox Style="{StaticResource Toggle}" HorizontalAlignment="Right"
+                                          VerticalAlignment="Center" AutomationProperties.Name="Diagnostic logging"
+                                          IsChecked="{Binding DiagnosticLoggingEnabled}"/>
+                            </Grid>
+                            <Button Style="{StaticResource Button.Ghost}" Content="CLEAR DIAGNOSTIC LOGS"
+                                    HorizontalAlignment="Left" Margin="0,6,0,0"
+                                    Command="{Binding ClearDiagnosticLogsCommand}"/>
                         </StackPanel>
                     </HeaderedContentControl>
 

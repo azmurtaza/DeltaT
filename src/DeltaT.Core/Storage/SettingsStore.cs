@@ -142,7 +142,9 @@ public static class SettingsKeys
     public const string NotificationsEnabled = "ui.notifications";
     public const string SampleIntervalSeconds = "monitor.intervalSeconds";
     public const string CaptureEnabled = "monitor.captureEnabled";  // background sensor sampling on/off (off = pause polling)
+    public const string DiagnosticLoggingEnabled = "app.diagnosticLogging";
     public const string AutostartEnabled = "app.autostart";
+    public const string QuitOnBattery = "app.quitOnBattery";
     public const string AutoUpdate = "app.autoUpdate";             // check GitHub for newer releases and self-update
     public const string FirstRunDone = "app.firstRunDone";
 

@@ -41,7 +41,9 @@ public sealed record ComponentReading(
     double? MemTotalGb = null,
     // Intel-only CPU power-budget telemetry (PL1/PL2 + active-limit reason). Null on AMD,
     // on non-CPU components, and when the kernel driver can't read the MSRs.
-    CpuPowerLimitInfo? PowerLimit = null)
+    CpuPowerLimitInfo? PowerLimit = null,
+    // Display-only: fastest reported CPU core or GPU graphics clock, in MHz.
+    double? CoreClockMhz = null)
 {
     /// <summary>Stable identity for storage/UI (a machine can have several drives).
     /// Materialized once — it gets used as a dictionary key on every sample.</summary>
