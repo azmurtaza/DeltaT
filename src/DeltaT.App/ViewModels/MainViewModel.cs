@@ -190,6 +190,17 @@ public partial class MainViewModel : ObservableObject
         Trends = trends;
         RemarksFeed = remarksFeed;
         Settings = settingsVm;
+        Settings.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName is nameof(SettingsViewModel.RamTemperatureEnabled) or nameof(SettingsViewModel.SsdTemperatureEnabled))
+            {
+                foreach (var pair in _cardsById.Where(pair => !ShowCard(pair.Value.Kind)).ToArray())
+                {
+                    Cards.Remove(pair.Value);
+                    _cardsById.Remove(pair.Key);
+                }
+            }
+        };
         Device = deviceVm;
         Onboarding = onboarding;
         IsFirstRun = !settings.GetBool(SettingsKeys.FirstRunDone, false);
@@ -219,6 +230,13 @@ public partial class MainViewModel : ObservableObject
             OnSnapshot(snap);
     }
 
+    private bool ShowCard(ComponentKind kind) => kind switch
+    {
+        ComponentKind.Storage => Settings.SsdTemperatureEnabled,
+        ComponentKind.Ram => Settings.RamTemperatureEnabled,
+        _ => true
+    };
+
     private void OnSnapshot(SensorSnapshot snap)
     {
         bool fahrenheit = _settings.GetBool(SettingsKeys.UnitsFahrenheit, false);
@@ -226,6 +244,8 @@ public partial class MainViewModel : ObservableObject
 
         foreach (ComponentKind kind in CardOrder)
         {
+            if (!ShowCard(kind))
+                continue;
             for (int i = 0; i < snap.Components.Count; i++)
             {
                 ComponentReading reading = snap.Components[i];
@@ -235,7 +255,9 @@ public partial class MainViewModel : ObservableObject
                 {
                     card = new ComponentCardViewModel(reading);
                     _cardsById[reading.Id] = card;
-                    Cards.Add(card);
+                    int order = Array.IndexOf(CardOrder, kind);
+                    int index = Cards.TakeWhile(c => Array.IndexOf(CardOrder, c.Kind) <= order).Count();
+                    Cards.Insert(index, card);
                 }
                 card.Update(reading, fahrenheit);
             }

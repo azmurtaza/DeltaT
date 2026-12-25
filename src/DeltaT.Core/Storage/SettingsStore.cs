@@ -141,6 +141,8 @@ public static class SettingsKeys
     public const string CloseToTray = "ui.closeToTray";
     public const string NotificationsEnabled = "ui.notifications";
     public const string SampleIntervalSeconds = "monitor.intervalSeconds";
+    public const string RamTemperatureEnabled = "monitor.ramTemperatureEnabled";
+    public const string SsdTemperatureEnabled = "monitor.ssdTemperatureEnabled";
     public const string CaptureEnabled = "monitor.captureEnabled";  // background sensor sampling on/off (off = pause polling)
     public const string DiagnosticLoggingEnabled = "app.diagnosticLogging";
     public const string AutostartEnabled = "app.autostart";

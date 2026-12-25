@@ -74,6 +74,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _autostartEnabled;
     [ObservableProperty] private bool _autoUpdateEnabled;
     [ObservableProperty] private bool _checkingUpdate;
+    [ObservableProperty] private bool _ramTemperatureEnabled;
+    [ObservableProperty] private bool _ssdTemperatureEnabled;
     [ObservableProperty] private bool _captureEnabled;
     [ObservableProperty] private bool _pauseOnBattery;
     [ObservableProperty] private double _cpuConcernC;
@@ -127,6 +129,8 @@ public partial class SettingsViewModel : ObservableObject
         _notificationsEnabled = settings.GetBool(SettingsKeys.NotificationsEnabled, true);
         _autostartEnabled = AutostartAvailable && AutostartService.IsEnabled();
         _autoUpdateEnabled = updates.AutoUpdateEnabled;
+        _ramTemperatureEnabled = settings.GetBool(SettingsKeys.RamTemperatureEnabled, true);
+        _ssdTemperatureEnabled = settings.GetBool(SettingsKeys.SsdTemperatureEnabled, true);
         _captureEnabled = settings.GetBool(SettingsKeys.CaptureEnabled, true);
         _pauseOnBattery = settings.GetBool(SettingsKeys.PauseOnBattery, false);
         _diagnosticLoggingEnabled = settings.GetBool(SettingsKeys.DiagnosticLoggingEnabled, true);
@@ -378,6 +382,11 @@ public partial class SettingsViewModel : ObservableObject
         _settings.SetInt(SettingsKeys.SampleIntervalSeconds, Math.Clamp(value, 1, 10));
         StatusText = "Sampling interval applies on next launch.";
     }
+
+    partial void OnRamTemperatureEnabledChanged(bool value) =>
+        _settings.SetBool(SettingsKeys.RamTemperatureEnabled, value);
+    partial void OnSsdTemperatureEnabledChanged(bool value) =>
+        _settings.SetBool(SettingsKeys.SsdTemperatureEnabled, value);
 
     partial void OnCaptureEnabledChanged(bool value)
     {

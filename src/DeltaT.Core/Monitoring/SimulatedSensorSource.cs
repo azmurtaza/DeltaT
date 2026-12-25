@@ -15,6 +15,11 @@ public enum SimScenario
 /// steady-state everywhere but a normal soak rate.</summary>
 public sealed class SimulatedSensorSource : ISensorSource
 {
+    private volatile bool _ramTemperatureEnabled = true;
+    private volatile bool _ssdTemperatureEnabled = true;
+    public bool RamTemperatureEnabled { set => _ramTemperatureEnabled = value; }
+    public bool SsdTemperatureEnabled { set => _ssdTemperatureEnabled = value; }
+
     private readonly Random _rng;
     private readonly Func<double> _ambient;
     private readonly TimeSpan _step;
@@ -120,7 +125,8 @@ public sealed class SimulatedSensorSource : ISensorSource
                 Math.Round(5 + _gpuLoad * 0.7, 1), null, gpuThrottle, GpuLimit,
                 CoreClockMhz: gpuThrottle ? 900 : 350 + _gpuLoad * 15),
             new(ComponentKind.Storage, "Simulated NVMe SSD",
-                Math.Round(_ssdTemp, 1), null, Math.Round(Math.Min(100, _cpuLoad * 0.3 + 1), 1), null, null,
+                _ssdTemperatureEnabled ? Math.Round(_ssdTemp, 1) : null, null,
+                _ssdTemperatureEnabled ? Math.Round(Math.Min(100, _cpuLoad * 0.3 + 1), 1) : null, null, null,
                 5, false, null),
         };
 
@@ -130,7 +136,7 @@ public sealed class SimulatedSensorSource : ISensorSource
         double ramTemp = Clamp(38 + _cpuLoad * 0.12 + Noise(0.3), 30, 80);
         components.Add(new ComponentReading(
             ComponentKind.Ram, "Simulated 16 GB DDR5",
-            Math.Round(ramTemp, 1), null, Math.Round(ramUsed / 16.0 * 100, 1), null, null, null, false, null,
+            _ramTemperatureEnabled ? Math.Round(ramTemp, 1) : null, null, Math.Round(ramUsed / 16.0 * 100, 1), null, null, null, false, null,
             MemUsedGb: Math.Round(ramUsed, 1), MemTotalGb: 16));
         components.Add(new ComponentReading(ComponentKind.Battery, "Simulated Battery",
             null, null, null, null, null, 7.0, false, null, BatteryCycles: 214));

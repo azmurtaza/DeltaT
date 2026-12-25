@@ -4,6 +4,28 @@
 
 DeltaT sits in your system tray, watches your CPU, GPU, and SSD temperatures against the weather outside, and learns what normal looks like for your specific machine. When something starts drifting, it does not just tell you the number moved. It tells you **what is actually driving it**: dried out paste, dust and airflow, a fan that is failing, a cooler that has come loose, an overclock you asked for, or simply a hot room.
 
+## Why is this laptop running hotter?
+
+In this simulated month, the CPU runs **13.9°C hotter than its baseline** at the same 35 W. Even at idle the temperature gap persists, and the fans are spinning faster. DeltaT flags **restricted airflow** as the likely cause and suggests checking for dust first.
+
+![DeltaT flags airflow as the likely cause, with CPU health at 21 and GPU health at 34](docs/screenshots/dashboard.png)
+
+### When did it start?
+
+Daily CPU peaks climb through the month. The red markers cluster in the final week, when the CPU throttled **11 times** and reached **98.7°C**.
+
+![Thirty days of CPU temperatures with outdoor temperature and throttle markers](docs/screenshots/trends_cpu_30d.png)
+
+### Did the workload change?
+
+Compare the same load levels across two weeks. The orange line sits above the previous week at every level, from idle through full load. At full load the gap is **5.7°C** after correcting for weather.
+
+![CPU temperature rise by load level for the last seven days versus the previous seven](docs/screenshots/trends_compare.png)
+
+| GPU temperatures over seven days | CPU and GPU fingerprint test |
+| --- | --- |
+| ![GPU workload peaks and three throttle events](docs/screenshots/trends_gpu_7d.png) | ![Fingerprint results showing peak temperature, sustained temperature and heating rate](docs/screenshots/fingerprint_workup.png) |
+
 ## Why it is different
 
 Most tools stop at "your temps are high". That is the easy half. The hard half is why, because a hot machine has many possible causes and only one of them is fixed by taking the cooler off.

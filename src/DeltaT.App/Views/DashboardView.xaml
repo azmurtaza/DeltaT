@@ -450,15 +450,38 @@
                                         </StackPanel>
 
                                         <!-- load -->
-                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,22,0">
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,22,0"
+                                                    Visibility="{Binding ShowHealth, Converter={StaticResource InvBoolToVis}}">
                                             <ProgressBar Style="{StaticResource LoadBar}"
                                                          Minimum="0" Maximum="100" Value="{Binding Load, Mode=OneWay}"/>
                                             <TextBlock Style="{StaticResource Text.Caption}" Margin="0,7,0,0"
                                                        Text="{Binding LoadText}"/>
                                         </StackPanel>
 
+                                        <StackPanel Grid.Column="2" Grid.ColumnSpan="2" VerticalAlignment="Center" Margin="0,0,22,0"
+                                                    Visibility="{Binding ShowHealth, Converter={StaticResource BoolToVis}}">
+                                            <Grid Height="6">
+                                                <Rectangle>
+                                                    <Rectangle.Fill>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                                            <GradientStop Offset="0" Color="{StaticResource Col.Hot}"/>
+                                                            <GradientStop Offset="0.55" Color="{StaticResource Col.Warm}"/>
+                                                            <GradientStop Offset="0.85" Color="{StaticResource Col.Good}"/>
+                                                        </LinearGradientBrush>
+                                                    </Rectangle.Fill>
+                                                </Rectangle>
+                                                <Rectangle Fill="{StaticResource Brush.StrokeSoft}" RenderTransformOrigin="1,0">
+                                                    <Rectangle.RenderTransform>
+                                                        <ScaleTransform ScaleX="{Binding WearFraction}"/>
+                                                    </Rectangle.RenderTransform>
+                                                </Rectangle>
+                                            </Grid>
+                                            <TextBlock Style="{StaticResource Text.Caption}" Margin="0,7,0,0" Text="{Binding MetaText}"/>
+                                        </StackPanel>
+
                                         <!-- trace -->
-                                        <Grid Grid.Column="3" Margin="0,0,22,0">
+                                        <Grid Grid.Column="3" Margin="0,0,22,0"
+                                              Visibility="{Binding ShowHealth, Converter={StaticResource InvBoolToVis}}">
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="*"/>
                                                 <RowDefinition Height="Auto"/>
@@ -482,8 +505,14 @@
                                             </TextBlock>
                                             <TextBlock TextAlignment="Right" FontFamily="{StaticResource Font.DisplayCond}"
                                                        FontSize="28" FontWeight="Bold"
-                                                       Foreground="{StaticResource Brush.TextFaint}" Text="-"
-                                                       Visibility="{Binding HasTemp, Converter={StaticResource InvBoolToVis}}"/>
+                                                       Foreground="{StaticResource Brush.TextFaint}" Text="--"
+                                                       Visibility="{Binding MissingReading, Converter={StaticResource BoolToVis}}"/>
+                                            <StackPanel Visibility="{Binding ShowHealth, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock TextAlignment="Right" FontFamily="{StaticResource Font.DisplayCond}"
+                                                           FontSize="28" FontWeight="Bold" Foreground="{StaticResource Brush.Text}"
+                                                           Text="{Binding Health, StringFormat={}{0:0.#}%}"/>
+                                                <TextBlock TextAlignment="Right" Style="{StaticResource Text.Caption}" Text="Battery health"/>
+                                            </StackPanel>
                                         </StackPanel>
                                     </Grid>
                                 </Border>

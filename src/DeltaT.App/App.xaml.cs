@@ -436,15 +436,17 @@ public partial class App : Application
             || n.Contains("arc", StringComparison.OrdinalIgnoreCase));
         ThermalProfile profile = ThermalProfileProvider.Resolve(machine, hasDiscreteGpu);
 
+        bool ramTemperature = _settings.GetBool(SettingsKeys.RamTemperatureEnabled, true);
+        bool ssdTemperature = _settings.GetBool(SettingsKeys.SsdTemperatureEnabled, true);
         ISensorSource source;
         if (simulate)
         {
             source = new SimulatedSensorSource(ParseScenario(args), ambient: () => _ambient.CurrentAmbientC ?? 32,
-                warmDemo: _uishotDir is not null);
+                warmDemo: _uishotDir is not null) { RamTemperatureEnabled = ramTemperature, SsdTemperatureEnabled = ssdTemperature };
         }
         else
         {
-            var hardware = new HardwareSensorSource();
+            var hardware = new HardwareSensorSource(ramTemperature, ssdTemperature);
             // Watchdog notes (sensor stalls, engine reopens) go to the log and the
             // events feed — a self-healed anomaly should leave a visible trace.
             hardware.Diagnostic += msg =>
@@ -480,6 +482,13 @@ public partial class App : Application
         var settingsVm = new SettingsViewModel(_settings, _ambient, _scores, machine, profile, _db,
             _updates, _monitor, _diagnosticLog, () => _monitor.Latest, simulate,
             showUpdatesPanel: _uishotDir is not null);
+        settingsVm.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(SettingsViewModel.RamTemperatureEnabled))
+                source.RamTemperatureEnabled = settingsVm.RamTemperatureEnabled;
+            if (change.PropertyName == nameof(SettingsViewModel.SsdTemperatureEnabled))
+                source.SsdTemperatureEnabled = settingsVm.SsdTemperatureEnabled;
+        };
         var deviceVm = new DeviceViewModel(machine, profile, () => _monitor.Latest, _ambient, _settings);
         if (!simulate)
         {

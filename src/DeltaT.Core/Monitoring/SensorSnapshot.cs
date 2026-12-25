@@ -72,5 +72,7 @@ public sealed record SensorSnapshot(
 /// LibreHardwareMonitor; the simulated one powers dev/demo/tests.</summary>
 public interface ISensorSource : IDisposable
 {
+    bool RamTemperatureEnabled { set; }
+    bool SsdTemperatureEnabled { set; }
     SensorSnapshot Read();
 }

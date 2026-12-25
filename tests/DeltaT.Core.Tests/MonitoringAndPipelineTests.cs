@@ -9,6 +9,8 @@ namespace DeltaT.Core.Tests;
 /// <summary>Feeds a scripted sequence of snapshots through the real service.</summary>
 internal sealed class ScriptedSource : ISensorSource
 {
+    public bool SsdTemperatureEnabled { get; set; }
+    public bool RamTemperatureEnabled { get; set; }
     private readonly Queue<SensorSnapshot> _script = new();
 
     public void Enqueue(SensorSnapshot snap) => _script.Enqueue(snap);

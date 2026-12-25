@@ -14,6 +14,10 @@ public partial class ComponentCardViewModel : ObservableObject
 
     [ObservableProperty] private double _temp;
     [ObservableProperty] private bool _hasTemp;
+    [ObservableProperty] private bool _showHealth;
+    [ObservableProperty] private bool _missingReading;
+    [ObservableProperty] private double _health;
+    [ObservableProperty] private double _wearFraction;
     [ObservableProperty] private double _limit;
     [ObservableProperty] private double _rawFraction; // always °C-based, drives ring color
     [ObservableProperty] private string _unit = "°C";
@@ -74,6 +78,20 @@ public partial class ComponentCardViewModel : ObservableObject
             Spark = _history.ToArray();
         }
 
+        else
+        {
+            _history.Clear();
+            Spark = null;
+        }
+
+        ShowHealth = Kind == ComponentKind.Battery && !HasTemp && r.WearPercent.HasValue;
+        MissingReading = !HasTemp && !ShowHealth;
+        if (ShowHealth)
+        {
+            Health = 100 - r.WearPercent.GetValueOrDefault();
+            WearFraction = (100 - Health) / 100;
+        }
+
         Load = r.LoadPercent ?? 0;
         LoadText = r.LoadPercent is { } l ? $"{l:0}% load" : "";
 
@@ -81,7 +99,7 @@ public partial class ComponentCardViewModel : ObservableObject
         if (r.PowerW is { } p && p > 0.05) meta.Add($"{p:0.#} W");
         if (r.HotspotC is { } h) meta.Add($"hotspot {Conv(h):0}°");
         if (r.FanRpm is { } f) meta.Add($"{f:0} rpm");
-        if (r.WearPercent is { } w) meta.Add($"wear {w:0.#}%");
+        if (!ShowHealth && r.WearPercent is { } w) meta.Add($"wear {w:0.#}%");
         if (r.BatteryCycles is { } cyc) meta.Add($"{cyc:0} cycles");
         if (r.MemUsedGb is { } used && r.MemTotalGb is { } total) meta.Add($"{used:0.0} / {total:0} GB");
         if (r.IsThrottling) meta.Add("THROTTLING");

@@ -166,21 +166,28 @@ public sealed class HardwareSensorSource : ISensorSource
     private const double IntelCpuTjMaxFallback = 100;
     private const double AmdCpuTjMaxFallback = 95;
 
-    public HardwareSensorSource()
+    private volatile bool _ramTemperatureEnabled;
+    private volatile bool _ssdTemperatureEnabled;
+    public bool RamTemperatureEnabled { set => _ramTemperatureEnabled = value; }
+    public bool SsdTemperatureEnabled { set => _ssdTemperatureEnabled = value; }
+
+    public HardwareSensorSource(bool ramTemperatureEnabled = true, bool ssdTemperatureEnabled = true)
     {
+        _ramTemperatureEnabled = ramTemperatureEnabled;
+        _ssdTemperatureEnabled = ssdTemperatureEnabled;
         _computer = BuildComputer();
         _computer.Open();
         _wdColdStartSince = DateTimeOffset.UtcNow;
     }
 
-    private static Computer BuildComputer() => new()
+    private Computer BuildComputer() => new()
     {
         IsCpuEnabled = true,
         IsGpuEnabled = true,
         IsMotherboardEnabled = true,
         IsStorageEnabled = true,
         IsBatteryEnabled = true,
-        IsMemoryEnabled = true,
+        IsMemoryEnabled = _ramTemperatureEnabled,
     };
 
     public SensorSnapshot Read()
@@ -208,6 +215,14 @@ public sealed class HardwareSensorSource : ISensorSource
             Diagnostic?.Invoke($"GPU telemetry via NVML ({_nvml.DeviceName}) - LibreHardwareMonitor's slow NVIDIA path is now polled only for hotspot and fan");
         }
 
+        // Change LHM groups only on the sampling thread. Windows still supplies RAM usage.
+        bool enableMemory = _ramTemperatureEnabled;
+        if (_computer.IsMemoryEnabled != enableMemory)
+        {
+            _visitor.ForgetMemoryNodes();
+            _computer.IsMemoryEnabled = enableMemory;
+        }
+        _visitor.ReadStorageTemperature = _ssdTemperatureEnabled;
         _computer.Accept(_visitor);
         var components = new List<ComponentReading>();
         var memoryNodes = new List<IHardware>(2); // every LHM memory node; one of them is physical RAM
@@ -744,6 +759,22 @@ public sealed class HardwareSensorSource : ISensorSource
         return otherDiscreteGpuPresent; // APU-style: integrated only if a real dGPU exists
     }
 
+    private readonly Dictionary<string, double> _startupWear = new();
+
+    // Temperature and wear share a device update. Keep the first valid wear for
+    // each device across driver reopens, retrying if startup data was unavailable.
+    private double? StartupWear(IHardware hardware, string sensorName)
+    {
+        string id = hardware.Identifier.ToString();
+        if (_startupWear.TryGetValue(id, out double wear))
+            return wear;
+
+        double? reading = Percent(Find(hardware, SensorType.Level, sensorName));
+        if (reading.HasValue)
+            _startupWear[id] = reading.Value;
+        return reading;
+    }
+
     /// <summary>Drive activity is a rate, so LHM needs two samples to state one: it reports
     /// 100 - (idle time elapsed / wall time elapsed), each side diffed against the previous
     /// refresh. The first refresh of a session has nothing to diff against and the two
@@ -753,11 +784,13 @@ public sealed class HardwareSensorSource : ISensorSource
     /// first minute of every run. Report no load until a real interval exists.</summary>
     private ComponentReading MapStorage(IHardware hw) => new(
         ComponentKind.Storage, hw.Name,
-        Temp(Find(hw, SensorType.Temperature, "Temperature") ?? FirstOfType(hw, SensorType.Temperature)),
+        _visitor.ReadStorageTemperature
+            ? Temp(Find(hw, SensorType.Temperature, "Temperature") ?? FirstOfType(hw, SensorType.Temperature))
+            : null,
         null,
-        _visitor.RefreshCount(hw) >= 2 ? Percent(Find(hw, SensorType.Load, "Total Activity")) : null,
+        _visitor.ReadStorageTemperature && _visitor.RefreshCount(hw) >= 2 ? Percent(Find(hw, SensorType.Load, "Total Activity")) : null,
         null, null,
-        Percent(Find(hw, SensorType.Level, "Percentage Used")),
+        StartupWear(hw, "Percentage Used"),
         false, null);
 
     private ComponentReading MapBattery(IHardware hw) => new(
@@ -765,7 +798,7 @@ public sealed class HardwareSensorSource : ISensorSource
         Temp(FirstOfType(hw, SensorType.Temperature)),
         null, null, null,
         Watts(Find(hw, SensorType.Power, "Charge/Discharge Rate")),
-        Percent(Find(hw, SensorType.Level, "Degradation Level")),
+        StartupWear(hw, "Degradation Level"),
         false, null,
         BatteryCycles: _batteryCycles.CurrentCycles);
 
@@ -1055,6 +1088,8 @@ public sealed class HardwareSensorSource : ISensorSource
         /// 30 s clock, so this is where most of the app's CPU cost disappears.</summary>
         public bool CpuServedByMsr { get; set; }
 
+        public bool ReadStorageTemperature { get; set; }
+
         private TimeSpan CadenceFor(HardwareType type) => type switch
         {
             HardwareType.Cpu => CpuServedByMsr ? TimeSpan.FromSeconds(30) : TimeSpan.Zero,
@@ -1078,11 +1113,24 @@ public sealed class HardwareSensorSource : ISensorSource
             _refreshes.Clear();
         }
 
+        public void ForgetMemoryNodes()
+        {
+            foreach (IHardware node in _lastUpdate.Keys.Where(hw => hw.HardwareType == HardwareType.Memory).ToArray())
+            {
+                _lastUpdate.Remove(node);
+                _refreshes.Remove(node);
+            }
+        }
+
         public void VisitComputer(IComputer computer) => computer.Traverse(this);
 
         public void VisitHardware(IHardware hardware)
         {
             DateTimeOffset now = DateTimeOffset.UtcNow;
+            // The first SMART update supplies startup wear even when live readings are off.
+            if (hardware.HardwareType == HardwareType.Storage && !ReadStorageTemperature && RefreshCount(hardware) > 0)
+                return;
+
             TimeSpan cadence = CadenceFor(hardware.HardwareType);
             bool due = cadence == TimeSpan.Zero
                 || !_lastUpdate.TryGetValue(hardware, out DateTimeOffset last)
