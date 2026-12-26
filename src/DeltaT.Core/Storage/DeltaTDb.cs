@@ -477,5 +477,24 @@ public sealed class DeltaTDb
                 """;
             cmd.ExecuteNonQuery();
         }
+
+        if (version < 10)
+        {
+            // Historical clocks are unknown. A separate count keeps missing sensors
+            // and pre-upgrade samples out of all clock averages.
+            using var tx = conn.BeginTransaction();
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                ALTER TABLE samples ADD COLUMN clock_mhz REAL;
+                ALTER TABLE agg_minute ADD COLUMN clock_sum REAL NOT NULL DEFAULT 0;
+                ALTER TABLE agg_minute ADD COLUMN clock_n INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE agg_hour ADD COLUMN clock_sum REAL NOT NULL DEFAULT 0;
+                ALTER TABLE agg_hour ADD COLUMN clock_n INTEGER NOT NULL DEFAULT 0;
+                PRAGMA user_version = 10;
+                """;
+            cmd.ExecuteNonQuery();
+            tx.Commit();
+        }
     }
 }

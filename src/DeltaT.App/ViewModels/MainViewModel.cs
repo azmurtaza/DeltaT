@@ -46,7 +46,7 @@ public partial class MainViewModel : ObservableObject
     /// a healthy subsystem is visibly healthy instead of silently absent.</summary>
     public IReadOnlyList<AspectColumnViewModel> AspectColumns { get; } = new[]
     {
-        new AspectColumnViewModel(HealthAspect.Paste, "PASTE", showSeparator: false),
+        new AspectColumnViewModel(HealthAspect.Paste, "PASTE"),
         new AspectColumnViewModel(HealthAspect.Airflow, "AIRFLOW"),
         new AspectColumnViewModel(HealthAspect.Fans, "FANS"),
         new AspectColumnViewModel(HealthAspect.Mount, "MOUNT"),
@@ -61,7 +61,7 @@ public partial class MainViewModel : ObservableObject
     public OnboardingViewModel Onboarding { get; }
     public bool IsFirstRun { get; }
 
-    [ObservableProperty] private string _verdictTitle = "Learning your machine";
+    [ObservableProperty] private string _verdictTitle = "Learning your baseline";
     // Colors the headline verdict the same way the dial does (green = healthy, amber/red =
     // watch/act), so "Excellent" reads as visibly excellent instead of plain white text.
     // Neutral (Text) while there's no verdict yet to color (calibrating/waiting states).
@@ -85,6 +85,64 @@ public partial class MainViewModel : ObservableObject
     /// <summary>The hero's instrument readouts (Δ vs baseline, fan correction, power
     /// correction, confidence): the numbers that used to live inside prose, drawn as
     /// numerals with the sentence demoted to the tooltip.</summary>
+    [ObservableProperty] private ComponentScore? _meterReading;
+    [ObservableProperty] private bool _showMeter;
+    [ObservableProperty] private string _meterLabel = "";
+    public sealed record LossRow(string Title, string Detail, string Points, double Width);
+    public sealed record EvidenceRow(string Caption, string Value, string Note);
+    [ObservableProperty] private string _lossHint = "";
+    [ObservableProperty] private string _evidenceHint = "";
+    [ObservableProperty] private string _whyLabel = "";
+    [ObservableProperty] private string _evidenceLine = "";
+    [ObservableProperty] private string _lossTotal = "";
+    [ObservableProperty] private string _readingHint = "";
+    [ObservableProperty] private string _readingTip = "";
+    [ObservableProperty] private LossRow[] _lossRows = [];
+    [ObservableProperty] private EvidenceRow[] _evidenceRows = [];
+
+    private void Explain(ComponentScore score, ScoreBasis b)
+    {
+        WhyLabel = $"WHY {score.Value}?";
+        var losses = score.Deductions.ToArray();
+        double total = losses.Sum(r => r.PointsLost);
+        LossRows = losses.Select(r => new LossRow(ScoreViewModel.DriverName(r.Code), r.Text,
+            $"-{r.PointsLost:0.##} pts", 100*r.PointsLost/total)).ToArray();
+        LossTotal = total > 0
+            ? $"100 starting points  -  {total:0.##} lost  =  {score.Value} after rounding"
+            : "No deductions in this window. Your score starts at 100.";
+        if (total > 100) LossTotal = $"{total:0.##} points lost. The score stops at zero.";
+        string limit = b.ThrottleEvents == 1 ? "1 limit hit" : $"{b.ThrottleEvents} limit hits";
+        EvidenceLine = $"{DescribeMinutes(b.LoadedMinutes)} under load   /   {limit}   /   {DescribeWindow(b.WindowHours)}";
+        double raw=b.MeasuredRiseC-b.BaselineRiseC;
+        double scale = Settings.Fahrenheit ? 1.8 : 1;
+        string Effect(double n) => $"{n*scale:+0.0;-0.0;0.0}°";
+        ReadingTip = $"Temperature rise is measured above ambient at similar loads.\n\n"
+            + $"Measured difference   {Effect(raw)}\nPower correction   {Effect(b.PowerCorrectionC)}\nFan correction   {Effect(b.FanCorrectionC)}\n"
+            + $"Adjusted difference   {Effect(score.ExcessC ?? 0)}\n\n"
+            + "Steel lowers the comparison, amber raises it. Corrections are calculated per load and weather group, so the average RPM alone cannot explain the adjustment.";
+        bool fan = Math.Abs(b.FanCorrectionC) >= Math.Abs(b.PowerCorrectionC);
+        double change = fan ? b.FanCorrectionC : b.PowerCorrectionC;
+        string subject = fan ? "Fan correction" : "Power correction";
+        ReadingHint = Math.Abs(change)<.05 ? "No material fan or power correction"
+            : $"{subject} {(change>0 ? "added" : "removed")} {Math.Abs(change)*scale:0.0}°";
+        string share = b.MatchedMinutes > 0 ? $"{100.0*b.LoadedMinutes/b.MatchedMinutes:0.#}% of matched time" : "No matched time";
+        EvidenceHint = b.LoadedMinutes == 0
+            ? "Only idle readings match. Run a familiar game or workload for a loaded comparison."
+            : b.MatchedMinutes > 0 && b.LoadedMinutes < .1 * b.MatchedMinutes
+                ? "Most matched time was idle. Keep DeltaT running through another similar workload to check whether the change persists."
+                : "DeltaT compares similar loads and weather. A repeat under the same conditions makes changes easier to judge.";
+        LossHint = losses.Length == 0
+            ? "A score of 100 means no points were lost in this window. It cannot confirm the physical condition of the paste."
+            : score.Diagnosis?.IsHealthy == true
+                ? "The score reflects measured performance. No individual subsystem shows a clear fault."
+                : "Each bar shows a share of points lost. The subsystem checks below help narrow down the cause.";
+        EvidenceRows = [
+            new("MATCHED TIME", $"{b.MatchedMinutes/60}h {b.MatchedMinutes%60:00}m", b.CellsCompared == 1 ? "One load and weather group" : $"Across {b.CellsCompared} load and weather groups"),
+            new("UNDER LOAD", DescribeMinutes(b.LoadedMinutes), share),
+            new("LIMIT HITS", b.ThrottleEvents.ToString(), b.ThrottleEvents==0 ? "No thermal throttling recorded" : "Thermal throttling recorded")
+        ];
+    }
+
     public ObservableCollection<HeroStatViewModel> HeroStats { get; } = new();
 
     // A component that hasn't locked yet while a sibling already has. Components lock
@@ -192,6 +250,8 @@ public partial class MainViewModel : ObservableObject
         Settings = settingsVm;
         Settings.PropertyChanged += (_, change) =>
         {
+            if (change.PropertyName == nameof(SettingsViewModel.Fahrenheit) && ShowMeter && MeterReading is { Basis: { } basis } score)
+                Explain(score, basis);
             if (change.PropertyName is nameof(SettingsViewModel.RamTemperatureEnabled) or nameof(SettingsViewModel.SsdTemperatureEnabled))
             {
                 foreach (var pair in _cardsById.Where(pair => !ShowCard(pair.Value.Kind)).ToArray())
@@ -334,6 +394,7 @@ public partial class MainViewModel : ObservableObject
         if (gpu is not null)
             GpuScore.Update(gpu);
         UpdateAspects(cpu, gpu);
+        ShowMeter = false;
 
         var all = scores.Values.ToList();
         if (all.Count == 0)
@@ -355,10 +416,12 @@ public partial class MainViewModel : ObservableObject
                 BuildHeroStats(worstEstimate, calibrating: true);
                 VerdictTitle = $"{worstEstimate.Kind.Label()}: {worstEstimate.Verdict.Label()} (estimate)";
                 VerdictColor = new SolidColorBrush(ThermalPalette.VerdictColor(worstEstimate.Value));
-                VerdictDetail = string.IsNullOrWhiteSpace(worstEstimate.CalibrationConstraint)
-                    ? "Still calibrating; the estimate sharpens as more comparable load lands."
-                    : $"Still calibrating; {worstEstimate.CalibrationConstraint}.";
-                UpdateSiblingHint(all, exclude: worstEstimate.Kind);
+                VerdictDetail = "DeltaT is learning your baseline. Even a 100 can change. Keep DeltaT running under similar loads for a more reliable estimate."
+                    + (string.IsNullOrWhiteSpace(worstEstimate.CalibrationConstraint)
+                        ? "" : $" Next for {worstEstimate.Kind.Label()}: {worstEstimate.CalibrationConstraint}.");
+                // Both estimate dials already show their confidence. Reserve the
+                // extra strip for a sibling with no estimate yet.
+                UpdateSiblingHint(all.Where(s => !s.Provisional).ToList());
                 UpdateDiagnosis(worstEstimate);
                 return;
             }
@@ -395,14 +458,14 @@ public partial class MainViewModel : ObservableObject
             // Caps at 99 like the dials: "100% confident" while still calibrating reads broken.
             CalibrationPercent = $"{Math.Min(lead.CalibrationProgress * 100, 99):0}%";
             CalibrationPercentValue = Math.Clamp(lead.CalibrationProgress, 0, 1) * 100;
-            VerdictTitle = "Learning your machine";
+            VerdictTitle = "Learning your baseline";
             VerdictColor = new SolidColorBrush(ThermalPalette.Text);
             // Name the component when several are learning: the number belongs to
             // whichever one is furthest behind, so the "what's next" must say which.
             string who = all.Count > 1 ? $" ({lead.Kind.Label()})" : "";
             VerdictDetail = (string.IsNullOrWhiteSpace(constraint)
-                ? "Use the machine normally; games and heavy work teach DeltaT fastest."
-                : $"What's next{who}: {constraint}.") + " Hard limits are enforced from day one.";
+                ? ""
+                : $"What's next{who}: {constraint}. ") + "Keep DeltaT running during normal use and games. More sessions improve the estimate.";
             UpdateDiagnosis(null);
             return;
         }
@@ -421,9 +484,15 @@ public partial class MainViewModel : ObservableObject
             ? worst.Verdict.Label()
             : $"{worst.Kind.Label()}: {worst.Verdict.Label()}";
         VerdictColor = new SolidColorBrush(ThermalPalette.VerdictColor(worst.Value));
-        // The verdict's numbers live in the stat readouts and the evidence line above them,
-        // so a locked verdict needs no paragraph under it.
-        VerdictDetail = "";
+        // The comparison weight reaches full strength at 30 minutes per cell.
+        // A thin recent window is different from a baseline still being learned.
+        var thin = scored.Where(s => s.Basis is { LoadedMinutes: < 30 })
+            .Select(s => s.Kind.Label()).ToList();
+        var early = scored.Where(s => s.OverlapsLearningWindow).Select(s => s.Kind.Label()).ToList();
+        VerdictDetail = early.Count > 0
+            ? $"{string.Join(" and ", early)} baseline set. The score still includes training sessions. Keep DeltaT running as you work or play for a more reliable comparison."
+            : thin.Count == 0 ? "" :
+            $"{string.Join(" and ", thin)} baseline learned. Few recent readings under load. Keep DeltaT running during heavier work for a more reliable comparison.";
         // A sibling that is STILL learning does need saying: components lock independently,
         // the calibration branch above stops running the moment ANY component scores, and
         // that component's dial then reads CALIBRATING with nothing anywhere saying what it
@@ -436,12 +505,10 @@ public partial class MainViewModel : ObservableObject
     /// <summary>The calibration strip for the least confident component still learning, to
     /// sit under a sibling's already-locked verdict: which component, how confident, and the
     /// one thing still holding it back. Collapses once everything has locked.</summary>
-    /// <param name="exclude">A component already described by the headline itself (the
-    /// provisional estimate names its own constraint), so the strip doesn't repeat it.</param>
-    private void UpdateSiblingHint(List<ComponentScore> all, ComponentKind? exclude = null)
+    private void UpdateSiblingHint(List<ComponentScore> all)
     {
         ComponentScore? lead = all
-            .Where(s => s.Calibrating && s.Kind != exclude)
+            .Where(s => s.Calibrating)
             .OrderBy(s => s.CalibrationProgress)
             .FirstOrDefault();
         if (lead is null)
@@ -450,13 +517,14 @@ public partial class MainViewModel : ObservableObject
             return;
         }
         HasCalibratingSibling = true;
-        SiblingTitle = $"{lead.Kind.Label()} STILL CALIBRATING";
+        SiblingTitle = $"{lead.Kind.Label()} STILL LEARNING";
         // Caps at 99 like the dials: "100% confident" while still calibrating reads broken.
         SiblingPercent = $"{Math.Min(lead.CalibrationProgress * 100, 99):0}%";
         SiblingProgressValue = Math.Clamp(lead.CalibrationProgress, 0, 1) * 100;
-        SiblingDetail = string.IsNullOrWhiteSpace(lead.CalibrationConstraint)
+        SiblingDetail = (lead.Provisional ? "Early scores can change as more sessions improve the estimate. " : "")
+            + (string.IsNullOrWhiteSpace(lead.CalibrationConstraint)
             ? "Use the machine normally; games and heavy work teach DeltaT fastest."
-            : $"What's next: {lead.CalibrationConstraint}.";
+            : $"What's next: {lead.CalibrationConstraint}.");
     }
 
     /// <summary>The instrument readouts under the verdict title, built from the same
@@ -466,6 +534,10 @@ public partial class MainViewModel : ObservableObject
     {
         ScoreBasis? basis = score.Basis;
         UpdateScoringBasis(score);
+        MeterReading = score;
+        ShowMeter = score.Scored && score.ExcessC.HasValue && basis is { UsedAdjacentBand: false };
+        if (ShowMeter) Explain(score, basis!);
+        MeterLabel = score.Kind.Label().ToUpperInvariant() + "   /   THERMAL DIAGNOSIS";
         var stats = new List<HeroStatViewModel>();
 
         // Δ vs baseline: the headline number, colored by severity, over the pair it came

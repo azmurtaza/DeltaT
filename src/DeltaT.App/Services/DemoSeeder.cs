@@ -106,6 +106,10 @@ public static class DemoSeeder
 
         List<MinuteAccum> minutes = GenerateTimeline(degraded, overclock, lightCpu, undervolt, nowUtc);
         repo.UpsertMinutes(minutes);
+        repo.InsertSamples(minutes.Where(m => m.ClockN > 0 && m.Minute >= nowUtc.AddDays(-1).ToUnixTimeSeconds())
+            .SelectMany(m => Enumerable.Range(0, 6).Select(i => new RawSampleRow(m.Minute + 10*i, m.Kind, m.Name,
+                m.TempSum/m.N, null, m.LoadSum/m.N, null, m.PowerSum/m.PowerN, false, null, true,
+                m.ClockSum/m.ClockN + (i - 2.5)*4))).ToArray());
         RollupHours(db);
 
         SeedEvents(repo, nowUtc, degraded, overclock, undervolt);
@@ -276,6 +280,12 @@ public static class DemoSeeder
         // watts exactly like the rise does. A gap that ignored power would let the engine
         // read a boost-off baseline as a widening mount.
         double gap = kind == ComponentKind.GpuDiscrete ? (7.5 + load / 100.0 * 2.5) * powerFactor : 0;
+        double clock = kind switch
+        {
+            ComponentKind.Cpu => throttle ? 2800 : 1100 + load * 34,
+            ComponentKind.GpuDiscrete => throttle ? 900 : 350 + load * 15,
+            _ => 0,
+        };
         return new MinuteAccum
         {
             Minute = minute,
@@ -298,6 +308,8 @@ public static class DemoSeeder
             GapN = gap > 0 ? n : 0,
             PowerSum = power > 0 ? power * n : 0,
             PowerN = power > 0 ? n : 0,
+            ClockSum = clock * n,
+            ClockN = clock > 0 ? n : 0,
         };
     }
 
@@ -307,11 +319,11 @@ public static class DemoSeeder
         using SqliteConnection conn = db.Open();
         using SqliteCommand cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO agg_hour(hour,kind,name,bucket,band,on_ac,n,temp_sum,temp_min,temp_max,load_sum,delta_sum,delta_n,fan_sum,fan_n,throttle_n,gap_sum,gap_n,power_sum,power_n)
+            INSERT INTO agg_hour(hour,kind,name,bucket,band,on_ac,n,temp_sum,temp_min,temp_max,load_sum,delta_sum,delta_n,fan_sum,fan_n,throttle_n,gap_sum,gap_n,power_sum,power_n,clock_sum,clock_n)
             SELECT (minute/3600)*3600 AS hour, kind, name, bucket, band, on_ac,
                    SUM(n), SUM(temp_sum), MIN(temp_min), MAX(temp_max), SUM(load_sum),
                    SUM(delta_sum), SUM(delta_n), SUM(fan_sum), SUM(fan_n), SUM(throttle_n),
-                   SUM(gap_sum), SUM(gap_n), SUM(power_sum), SUM(power_n)
+                   SUM(gap_sum), SUM(gap_n), SUM(power_sum), SUM(power_n), SUM(clock_sum), SUM(clock_n)
             FROM agg_minute
             GROUP BY hour, kind, name, bucket, band, on_ac;
             """;

@@ -139,6 +139,8 @@ public class ScoreCoordinatorTests : IDisposable
         // The bogus lock is healed in the same pass, the grown window sees the real
         // load, and the baseline locks properly — earned this time.
         Assert.False(scores[ComponentKind.Cpu].Calibrating);
+        Assert.True(scores[ComponentKind.Cpu].OverlapsLearningWindow);
+        Assert.False(coordinator.Compute(now.AddDays(8))[ComponentKind.Cpu].OverlapsLearningWindow);
         Assert.True(_settings.GetBool($"{SettingsKeys.BaselineLockEarned}.{ComponentKind.Cpu}", false));
         Assert.Contains(_repo.GetBaseline(0), r => r.Bucket == LoadBucket.Heavy);
     }

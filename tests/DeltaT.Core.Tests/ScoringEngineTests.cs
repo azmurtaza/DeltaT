@@ -7,6 +7,39 @@ namespace DeltaT.Core.Tests;
 
 public class ScoringEngineTests
 {
+    [Fact]
+    public void FasterHeatingExplains85EvenWithoutASubsystemFault()
+    {
+        var score = ScoringEngine.Score(Input(new[] { Heavy(60) }, new[] { HeavyBase(60) },
+            soakRecent: 15, soakBaseline: 10), Fmt);
+        Assert.Equal(85, score.Value);
+        Assert.Equal(15, score.PointsLost);
+        Assert.Equal("soak", Assert.Single(score.Deductions).Code);
+        Assert.DoesNotContain(score.Aspects, a => a.Score < 100);
+    }
+
+    [Fact]
+    public void ScoreLossUsesTheDisplayedTotalAndSkipsPlaceholders()
+    {
+        Assert.Null(ScoringEngine.Score(Input(), Fmt).PointsLost);
+        Assert.Null(ScoringEngine.Score(Input(ready: false), Fmt).PointsLost);
+        var score = ScoringEngine.Score(Input(soakRecent: 12.1, soakBaseline: 10,
+            cooldownRecent: 7.4, cooldownBaseline: 10), Fmt);
+        Assert.Equal(20, score.PointsLost);
+        Assert.Equal(new[] { "cooldown", "soak" }, score.Deductions.Select(r => r.Code));
+    }
+
+    [Fact]
+    public void CoolingAndExcessExplainTheRoundedLossTogether()
+    {
+        var score = ScoringEngine.Score(Input(new[] { Heavy(61.575) }, new[] { HeavyBase(60) },
+            cooldownRecent: 6.4, cooldownBaseline: 16.5), Fmt);
+        Assert.Equal(85, score.Value);
+        Assert.Equal(15, score.PointsLost);
+        Assert.Equal(new[] { "cooldown", "delta-excess" }, score.Deductions.Select(r => r.Code));
+        Assert.Equal(15.49, score.Deductions.Sum(r => r.PointsLost), 2);
+    }
+
     private static readonly Func<double, string> Fmt = t => $"{t:0} °C";
     private const int Cold = (int)AmbientBand.Cold;
     private const int Warm = (int)AmbientBand.Warm;

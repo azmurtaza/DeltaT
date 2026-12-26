@@ -116,7 +116,7 @@ public sealed class TelemetryPipeline : IDisposable
                 // Raw rows stay honest per-sensor (null = hardware doesn't expose it).
                 _rawBatch.Add(new RawSampleRow(
                     ts, c.Kind, c.Name, c.TemperatureC, c.HotspotC, c.LoadPercent,
-                    c.FanRpm, c.PowerW, c.IsThrottling, ambient, snap.OnAcPower));
+                    c.FanRpm, c.PowerW, c.IsThrottling, ambient, snap.OnAcPower, c.CoreClockMhz));
 
                 if (synthetic && c.Kind.HasPaste())
                     continue;
@@ -212,6 +212,11 @@ public sealed class TelemetryPipeline : IDisposable
         {
             acc.PowerSum += power;
             acc.PowerN++;
+        }
+        if (c.CoreClockMhz is > 0 and <= 10000 and { } mhz)
+        {
+            acc.ClockSum += mhz;
+            acc.ClockN++;
         }
         if (coPower is { } co && co > 0)
         {

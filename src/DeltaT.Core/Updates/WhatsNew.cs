@@ -20,6 +20,27 @@ public static class WhatsNewNotes
         // Style: this is a technical app, so cover EVERY new thing in real detail (see the
         // "What's-new content" rule in CLAUDE.md). One item per genuinely new capability, each
         // body explaining what it does, how it works, and why it matters. No "a few small changes".
+        new WhatsNewRelease(new Version(2, 6, 0),
+            "Why does the CPU score say 85 when every subsystem reads 100? The dashboard now shows where each point went. You can also go back to a temperature spike and see the clock speed recorded at the time.",
+            new WhatsNewItem[]
+            {
+                new("New: see how the score adds up",
+                    "Points lost shows the main deduction for each chip. Hover for the full list. An overall score can drop because the chip cooled more slowly or ran hotter even when there is too little evidence to blame a particular part. The scoring formula stays the same."),
+                new("New: compare readings with your baseline",
+                    "When DeltaT has a matching baseline, Readings shows temperature rise, power and fan speed side by side with your usual values. The white centre mark is your baseline. Steel lowers the adjusted temperature difference and amber raises it. Hover over the comparison to see the calculation."),
+                new("New: Why this score? and Evidence",
+                    "Open Why on the dashboard to see each deduction and its share of the points lost. Evidence shows how much time matched your baseline, how much was under load and how often the chip hit its thermal limit. If most readings were idle, try another similar workload to see whether the change persists."),
+                new("Changed: early scores are marked as estimates",
+                    "Even a 100 can change while DeltaT learns. Each chip shows its own confidence. After calibration, DeltaT tells you when recent readings still overlap the learning period or when it has little recent time under load."),
+                new("New: recorded CPU and GPU clocks",
+                    "Hover over the 24H graph in Trends to see the nearest recorded MHz reading in that minute and its time. Longer ranges show hourly averages. Clock history starts with this update. Earlier temperatures and power readings stay available, with dashes for missing clocks."),
+                new("Fixed: missing fastest-core readings",
+                    "DeltaT now recognises P-Core and E-Core clock sensors on hybrid Intel CPUs. The dashboard shows the fastest reported core and GPU graphics clock in MHz. Trends highlights the live speed separately and follows your latest selection if you switch tabs while a graph loads."),
+                new("New: choose which temperatures to monitor",
+                    "Settings > Monitoring has separate switches for SSD and RAM. Turn one off to hide that row and stop its live temperature readings. You can turn it back on without restarting DeltaT or losing saved readings."),
+                new("Changed: battery health and device wear",
+                    "When battery temperature is unavailable, the dashboard can show remaining battery health and cycle count where supported. DeltaT keeps the first valid battery and SSD wear readings for the session. An SSD can still supply wear at startup with live temperature monitoring off."),
+            }),
         new WhatsNewRelease(new Version(2, 4, 0),
             "Every change here came from a user report: cooling setups for anyone using a cooler pad, memory temperature, a CPU that would never finish calibrating, a GPU stress test that only worked part of the card, and a failed update that could leave the app restarting in a loop.",
             new WhatsNewItem[]

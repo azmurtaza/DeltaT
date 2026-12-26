@@ -95,7 +95,12 @@ public partial class ComponentCardViewModel : ObservableObject
         Load = r.LoadPercent ?? 0;
         LoadText = r.LoadPercent is { } l ? $"{l:0}% load" : "";
 
-        var meta = new List<string>(3);
+        var meta = new List<string>(4);
+        if (Kind is ComponentKind.Cpu or ComponentKind.GpuDiscrete)
+        {
+            string label = Kind == ComponentKind.Cpu ? "Fastest core" : "GPU clock";
+            meta.Add(r.CoreClockMhz is > 0 and { } mhz ? $"{label} {mhz:0} MHz" : $"{label} --");
+        }
         if (r.PowerW is { } p && p > 0.05) meta.Add($"{p:0.#} W");
         if (r.HotspotC is { } h) meta.Add($"hotspot {Conv(h):0}°");
         if (r.FanRpm is { } f) meta.Add($"{f:0} rpm");
@@ -103,6 +108,6 @@ public partial class ComponentCardViewModel : ObservableObject
         if (r.BatteryCycles is { } cyc) meta.Add($"{cyc:0} cycles");
         if (r.MemUsedGb is { } used && r.MemTotalGb is { } total) meta.Add($"{used:0.0} / {total:0} GB");
         if (r.IsThrottling) meta.Add("THROTTLING");
-        MetaText = string.Join("  ·  ", meta);
+        MetaText = string.Join(" · ", meta);
     }
 }

@@ -247,7 +247,25 @@ public partial class App : Application
             catch (Exception ex) { Log("uishot-remark", ex); }
 
             win.NavigateTo("dashboard");
-            await Shot(win, "dashboard");
+            double originalWidth = win.Width, originalHeight = win.Height;
+            win.Width = 1360;
+            win.Height = 935;
+            if (win.ContentHost.Content is DashboardView dashboard)
+            {
+                foreach (var scroller in FindVisuals<ScrollViewer>(dashboard))
+                    scroller.ScrollToTop();
+                await Shot(win, "dashboard");
+                if (_vm!.ShowMeter)
+                {
+                    dashboard.WhyTab.IsChecked = true;
+                    await Shot(win, "dashboard_why");
+                    dashboard.EvidenceTab.IsChecked = true;
+                    await Shot(win, "dashboard_evidence");
+                    dashboard.ReadingsTab.IsChecked = true;
+                }
+            }
+            win.Width = originalWidth;
+            win.Height = originalHeight;
 
             // Trends: several kinds/ranges to show the graph's range on one machine.
             async Task ShotTrends(int kind, string range, string name)
@@ -257,9 +275,13 @@ public partial class App : Application
                     await Task.Delay(50);
                 await _vm!.Trends.RefreshAsync();
                 await Task.Delay(500);
+                if (name == "trends_gpu_24h")
+                    foreach (var chart in FindVisuals<Controls.TimeSeriesChart>(win))
+                        chart.PreviewHover();
                 await Shot(win, name);
             }
             await ShotTrends(0, "24h", "trends_cpu_24h");
+            await ShotTrends(1, "24h", "trends_gpu_24h");
             await ShotTrends(1, "7d", "trends_gpu_7d");
             await ShotTrends(0, "30d", "trends_cpu_30d");
             await ShotTrends(2, "24h", "trends_ssd_24h");
@@ -416,7 +438,7 @@ public partial class App : Application
         _repo = new TelemetryRepository(_db);
         // Dev/demo screenshots (`--seed=healthy|repaste|provisional|overclock|undervolt`):
         // lay down a realistic multi-week history before anything else reads the store.
-        if (ParseSeed(args) is { } seed)
+        if (simulate && ParseSeed(args) is { } seed)
             DemoSeeder.Seed(_db, _repo, _settings,
                 degraded: seed is "repaste" or "degraded" or "aging",
                 DateTimeOffset.UtcNow,

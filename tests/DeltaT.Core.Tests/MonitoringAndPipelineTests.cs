@@ -608,6 +608,80 @@ public class TelemetryPipelineTests : IDisposable
     }
 
     [Fact]
+    public void UpgradeFromV9PreservesHistoryWithoutInventingClocks()
+    {
+        long ts = Snap.T0.ToUnixTimeSeconds();
+        _repo.InsertSamples(new[] { new RawSampleRow(ts, ComponentKind.Cpu, "CPU", 62, null, 30, null, 12, false, 25, true) });
+        _repo.UpsertMinutes(new[] { new MinuteAccum
+        {
+            Minute = ts, Kind = ComponentKind.Cpu, Name = "CPU", Bucket = LoadBucket.Light, Band = 2, OnAc = true,
+            N = 1, TempSum = 62, TempMin = 62, TempMax = 62,
+        } });
+        _repo.RollupHour(ts);
+        // Recreate the previous schema around the saved readings.
+        using (var connection = _db.Open())
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = """
+                ALTER TABLE samples DROP COLUMN clock_mhz;
+                ALTER TABLE agg_minute DROP COLUMN clock_sum;
+                ALTER TABLE agg_minute DROP COLUMN clock_n;
+                ALTER TABLE agg_hour DROP COLUMN clock_sum;
+                ALTER TABLE agg_hour DROP COLUMN clock_n;
+                PRAGMA user_version = 9;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        var upgraded = new TelemetryRepository(new DeltaTDb(_dbPath));
+        foreach (var resolution in new[] { "raw", "minute", "hour" })
+        {
+            var point = Assert.Single(upgraded.GetSeries(ComponentKind.Cpu, "CPU", ts, ts + 60, resolution));
+            Assert.Equal(62d, point.TempAvg);
+            Assert.Null(point.ClockMhz);
+        }
+    }
+
+    [Theory]
+    [InlineData("P-Core #1", true)]
+    [InlineData("E-Core #4", true)]
+    [InlineData("CPU Core #12", true)]
+    [InlineData("Core #3", true)]
+    [InlineData("Bus Speed", false)]
+    [InlineData("Ring/LLC", false)]
+    public void RecognizesOnlyCoreClocks(string name, bool expected) =>
+        Assert.Equal(expected, HardwareSensorSource.IsCoreClock(name));
+
+    [Theory]
+    [InlineData(ComponentKind.Cpu)]
+    [InlineData(ComponentKind.GpuDiscrete)]
+    public void ClockHistoryPreservesSampleTimesAndWeightsOnlyMeasuredClocks(ComponentKind kind)
+    {
+        var source = new ScriptedSource();
+        var monitor = new MonitoringService(source);
+        using var pipeline = new TelemetryPipeline(monitor, new FixedAmbient(), _repo);
+        foreach (var (seconds, mhz) in new (int, double?)[] { (0, 900), (10, 1500), (15, null), (60, 1800), (120, 0) })
+        {
+            var reading = new ComponentReading(kind, "Device", 65, null, 45, null, 25, null, false, 95, CoreClockMhz: mhz);
+            source.Enqueue(new SensorSnapshot(Snap.T0.AddSeconds(seconds), true, new[] { reading }));
+            monitor.Capture();
+        }
+        pipeline.Flush();
+        long ts = Snap.T0.ToUnixTimeSeconds();
+        IReadOnlyList<SeriesPoint> Read(string resolution) =>
+            _repo.GetSeries(kind, "Device", ts, ts + 180, resolution);
+        var samples = _repo.GetClocksByMinute(kind, ts, ts + 180);
+        Assert.Equal(new ClockSample(ts + 10, 1500), samples[ts][1]);
+        Assert.Null(samples[ts][2].Mhz);
+        Assert.Equal(900d, Read("raw")[0].ClockMhz);
+        Assert.Equal(1200d, Read("minute")[0].ClockMhz);
+        Assert.Null(Read("minute")[2].ClockMhz);
+        _repo.RollupHour(ts);
+        Assert.Equal(1400d, Assert.Single(Read("hour")).ClockMhz);
+        _repo.RollupHours(ts, ts + 3600);
+        Assert.Equal(1400d, Assert.Single(Read("hour")).ClockMhz);
+    }
+
+    [Fact]
     public void PowerHistoryWeightsMeasuredSamplesAndPreservesMissingReadings()
     {
         var source = new ScriptedSource();

@@ -29,6 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="DeltaT.Core.Tests" />
     <EmbeddedResource Include="Knowledge\thermal-profiles.json" LogicalName="thermal-profiles.json" />
   </ItemGroup>
 

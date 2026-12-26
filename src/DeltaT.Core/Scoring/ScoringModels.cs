@@ -58,6 +58,16 @@ public sealed record ComponentScore(
     /// Anything that records, compares or announces the number gates on this.</summary>
     public bool Scored => !Calibrating && !AwaitingData;
 
+    // A newly locked comparison can still include the sessions used to learn it.
+    public bool OverlapsLearningWindow { get; init; }
+
+    // The dial rounds once after summing and capping all penalties. Rounding
+    // each reason separately would sometimes explain a different score.
+    public int? PointsLost => Scored || Provisional ? 100 - Value : null;
+
+    public IEnumerable<ScoreReason> Deductions =>
+        Reasons.Where(r => r.PointsLost > 0).OrderByDescending(r => r.PointsLost);
+
     /// <summary>The weighted fan+power-normalized excess over baseline (°C), the number
     /// behind the "running N° hotter" sentence, exposed so the UI can draw it as an
     /// instrument readout instead of prose. Null when nothing was comparable.</summary>

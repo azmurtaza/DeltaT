@@ -30,9 +30,9 @@
             <TextBlock Style="{StaticResource Text.Body}" FontSize="12.5" LineHeight="19" Margin="0,5,0,15" TextWrapping="Wrap"
                        Text="Your location is looked up once (or typed by you), then cached. Weather comes from Open-Meteo, keyless. Everything else stays on this machine."/>
 
-            <TextBlock Style="{StaticResource Text.OverlineFaint}" ui:Tracking.Text="THE LEARNING WEEK"/>
+            <TextBlock Style="{StaticResource Text.OverlineFaint}" ui:Tracking.Text="LEARNING YOUR BASELINE"/>
             <TextBlock Style="{StaticResource Text.Body}" FontSize="12.5" LineHeight="19" Margin="0,5,0,20" TextWrapping="Wrap"
-                       Text="For about 7 days DeltaT quietly builds a baseline. Use the machine normally; games and heavy work teach it fastest. Hard safety limits are enforced from minute one."/>
+                       Text="Even a first score of 100 is an estimate while DeltaT learns your baseline. Keep it running during games and everyday work. More sessions under similar loads make the scores more reliable. Temperature warnings work from day one."/>
 
             <TextBlock Style="{StaticResource Text.Caption}" FontSize="10.5"
                        Text="{Binding MachineLine}" Margin="1,0,0,18"/>

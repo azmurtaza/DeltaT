@@ -342,7 +342,7 @@ public static class ScoringEngine
                 double p = Math.Min(MaxCooldownPenalty, (1.0 - ratio) * 40);
                 penalty += p;
                 reasons.Add(new ScoreReason("cooldown",
-                    $"Sheds heat {(1 - ratio) * 100:0}% slower than baseline when load drops ({coolNow:0.#} vs {coolBase:0.#} °C/min). Heat lingering in the die is the same resistance that makes paste run hot.", p));
+                    $"Sheds heat {(1 - ratio) * 100:0}% slower than baseline when load drops ({coolNow:0.#} vs {coolBase:0.#} °C/min). Slower cooling alone cannot identify the cause.", p));
             }
         }
 

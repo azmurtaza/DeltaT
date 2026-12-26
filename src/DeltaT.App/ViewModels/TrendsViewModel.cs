@@ -36,6 +36,7 @@ public partial class TrendsViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<ChartPoint>? _ambientPoints;
     [ObservableProperty] private IReadOnlyList<ChartMarker>? _markers;
     [ObservableProperty] private bool _loading;
+    private bool _refreshPending;
 
     // Compare mode: two periods' load-response curves overlaid, weather-corrected.
     [ObservableProperty] private bool _comparing;
@@ -64,7 +65,7 @@ public partial class TrendsViewModel : ObservableObject
     {
         _latestSnapshot = snapshot;
         ComponentKind kind = KindTabs[Math.Clamp(SelectedKindIndex, 0, KindTabs.Length - 1)].Kind;
-        ClockText = snapshot?.Find(kind)?.CoreClockMhz is { } mhz ? $"{mhz / 1000:0.00} GHz" : "--";
+        ClockText = snapshot?.Find(kind)?.CoreClockMhz is > 0 and { } mhz ? $"{mhz:0} MHz" : "--";
     }
 
     /// <summary>A normal range button was picked: leave compare mode and show history.</summary>
@@ -96,14 +97,23 @@ public partial class TrendsViewModel : ObservableObject
     [RelayCommand]
     public async Task RefreshAsync()
     {
-        if (Loading) return;
+        if (Loading)
+        {
+            _refreshPending = true;
+            return;
+        }
         Loading = true;
         try
         {
-            if (Comparing)
-                await RefreshComparisonAsync();
-            else
-                await RefreshHistoryAsync();
+            // Preserve the latest tab/range choice during a history query.
+            do
+            {
+                _refreshPending = false;
+                if (Comparing)
+                    await RefreshComparisonAsync();
+                else
+                    await RefreshHistoryAsync();
+            } while (_refreshPending);
         }
         finally
         {
@@ -113,7 +123,7 @@ public partial class TrendsViewModel : ObservableObject
 
     private async Task RefreshHistoryAsync()
     {
-        ChartTitle = ShowClock ? "Thermal history · hover for power" : "Thermal history";
+        ChartTitle = ShowClock ? "Thermal history · hover for MHz and power" : "Thermal history";
         ComponentKind kind = KindTabs[Math.Clamp(SelectedKindIndex, 0, KindTabs.Length - 1)].Kind;
         string range = Range;
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -128,18 +138,23 @@ public partial class TrendsViewModel : ObservableObject
         var result = await Task.Run(() =>
         {
             IReadOnlyList<SeriesPoint> series = _repo.GetSeries(kind, null, from, now, resolution);
+            bool clocked = kind is ComponentKind.Cpu or ComponentKind.GpuDiscrete;
+            var clocks = clocked && resolution == "minute" ? _repo.GetClocksByMinute(kind, from, now) : null;
             var pts = new List<ChartPoint>(series.Count);
             var amb = new List<ChartPoint>(series.Count);
             foreach (SeriesPoint p in series)
             {
                 if (p.TempAvg is not { } avg) continue;
                 string? power = null;
-                if (kind is ComponentKind.Cpu or ComponentKind.GpuDiscrete)
+                string? clock = null;
+                if (clocked)
                 {
                     string interval = resolution == "minute" ? "1 min" : "1 h";
+                    clock = p.ClockMhz is { } mhz ? $"{interval} avg {mhz:0} MHz" : "Clock --";
                     power = p.PowerW is { } watts ? $"{interval} avg {watts:0.#} W" : "power --";
                 }
-                pts.Add(new ChartPoint(p.Ts, avg, p.TempMin ?? avg, p.TempMax ?? avg, power));
+                pts.Add(new ChartPoint(p.Ts, avg, p.TempMin ?? avg, p.TempMax ?? avg, power, clock,
+                    clocks?.GetValueOrDefault(p.Ts), resolution == "minute" ? 60 : 3600));
                 if (p.Ambient is { } a)
                     amb.Add(new ChartPoint(p.Ts, a, a, a));
             }
@@ -172,6 +187,7 @@ public partial class TrendsViewModel : ObservableObject
 
         await _dispatcher.BeginInvoke(() =>
         {
+            if (_refreshPending) return;
             Points = result.Points;
             AmbientPoints = result.Ambient;
             Markers = result.Markers;

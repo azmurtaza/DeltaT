@@ -11,6 +11,21 @@ public partial class DashboardView : UserControl
         InitializeComponent();
     }
 
+    private void OnDashboardSize(object sender, SizeChangedEventArgs e)
+    {
+        bool small = e.NewSize.Height < 660;
+        BodyGrid.Margin = small ? new Thickness(12,8,12,6) : new Thickness(22,18,22,14);
+        Summary.Padding = small ? new Thickness(14,8,14,8) : new Thickness(22,16,22,16);
+        Summary.Margin = new Thickness(0,0,0,small ? 8 : 14);
+        Checks.Margin = new Thickness(0,small ? 6 : 14,0,0);
+        DialPanel.LayoutTransform = small ? new System.Windows.Media.ScaleTransform(.79,.79) : System.Windows.Media.Transform.Identity;
+    }
+
+    private void OnMeterSize(object sender, SizeChangedEventArgs e)
+    {
+        ((FrameworkElement)sender).Height = e.NewSize.Width < 500 ? 162 : 115;
+    }
+
     private void OnRunFingerprint(object sender, RoutedEventArgs e) =>
         ((App)Application.Current).OpenFingerprintWindow();
 

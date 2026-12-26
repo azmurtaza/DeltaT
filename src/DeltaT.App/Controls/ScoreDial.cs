@@ -162,9 +162,9 @@ public sealed class ScoreDial : FrameworkElement
                 Dim(ThermalPalette.Accent, 215), ThermalPalette.TextFaint);
         else if (Provisional)
             // A real estimate before lock: the number in a muted verdict color, with
-            // the verdict word and how confident DeltaT is in it so far.
+            // an explicit estimate label even when its sibling has locked.
             DrawCenter(dc, center, size, dip, Score.ToString(CultureInfo.InvariantCulture),
-                $"{Verdict} · {Progress * 100:0}%", Dim(ThermalPalette.Text, 190), subColor);
+                $"ESTIMATE · {Math.Min(99, Progress * 100):0}%", Dim(ThermalPalette.Text, 190), subColor);
         else
             DrawCenter(dc, center, size, dip, Score.ToString(CultureInfo.InvariantCulture), Verdict, ThermalPalette.Text, subColor);
 

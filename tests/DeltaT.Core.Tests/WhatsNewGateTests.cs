@@ -7,7 +7,7 @@ public class WhatsNewGateTests
 {
     // The version the curated notes are keyed to. Kept in one place so the tests track the
     // notes list without hard-coding the number in every assertion.
-    private static Version Announced => WhatsNewNotes.Releases[^1].Version;
+    private static Version Announced => WhatsNewNotes.Releases[0].Version;
 
     [Fact]
     public void FreshInstall_NeverShows()

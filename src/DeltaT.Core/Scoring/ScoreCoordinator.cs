@@ -656,7 +656,10 @@ public sealed class ScoreCoordinator
             HeadroomWarnings: _settings.GetBool(SettingsKeys.HeadroomWarnings, true),
             CpuThermallyPowerConstrained: IsThermallyPowerConstrained(c));
 
-        ComponentScore score = ScoringEngine.Score(input, _fmtTemp);
+        ComponentScore score = ScoringEngine.Score(input, _fmtTemp) with
+        {
+            OverlapsLearningWindow = locked is not null && recentFromTs < learningEndTs
+        };
         // Once a provisional number has been shown, remember it: the confidence floor
         // is an entry gate, not a hold requirement (see ScoringEngine), so the score
         // keeps updating live instead of vanishing when a noisy session dips confidence.

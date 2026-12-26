@@ -3,10 +3,12 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using DeltaT.App.Services;
+using DeltaT.Core.Storage;
 
 namespace DeltaT.App.Controls;
 
-public readonly record struct ChartPoint(long Ts, double Avg, double Min, double Max, string? PowerReadout = null);
+public readonly record struct ChartPoint(long Ts, double Avg, double Min, double Max, string? PowerReadout = null,
+    string? ClockReadout = null, IReadOnlyList<ClockSample>? ClockSamples = null, int IntervalSeconds = 0);
 
 public readonly record struct ChartMarker(long Ts, string Label, Color Color);
 
@@ -107,6 +109,12 @@ public sealed class TimeSeriesChart : FrameworkElement
 
     // FormattedText is expensive to construct; axis labels repeat across frames.
     private readonly Dictionary<string, FormattedText> _textCache = new();
+
+    internal void PreviewHover()
+    {
+        _hover = new Point(ActualWidth * .28, ActualHeight / 2);
+        InvalidateVisual();
+    }
 
     public TimeSeriesChart()
     {
@@ -479,24 +487,43 @@ public sealed class TimeSeriesChart : FrameworkElement
         dc.DrawLine(CrossPen, new Point(cx, MarginTop), new Point(cx, axisY));
         dc.DrawEllipse(AccentBrush, null, new Point(cx, Y(traceValue)), 2.5, 2.5);
 
-        string when = DateTimeOffset.FromUnixTimeSeconds(nearest.Ts).ToLocalTime()
+        // Align timestamps and readouts with the actual interval under the pointer.
+        // The smoothed plot can combine several intervals in one display column.
+        int index = LowerBound(points, (long)hts);
+        if (index > 0 && (index == points.Count || points[index].Ts > hts)) index--;
+        ChartPoint bucket = points[index];
+        bool inInterval = hts >= bucket.Ts && hts < bucket.Ts + bucket.IntervalSeconds;
+        string when = DateTimeOffset.FromUnixTimeSeconds(inInterval ? bucket.Ts : nearest.Ts).ToLocalTime()
             .ToString(span.TotalHours <= 26 ? TimeFormat.TimeOnly : TimeFormat.DateAndTime, CultureInfo.InvariantCulture);
         string line1 = $"{when}   {traceValue:0.#}°  ({nearest.Min:0}–{nearest.Max:0}°)";
         string line2 = ambientAt is { } av ? $"outside {av:0.#}°   Δ {traceValue - av:+0.#;-0.#}°" : "";
-        // The plotted curve is smoothed. Read watts from the actual timestamp under the crosshair.
-        if (points[NearestIndex(points, nearest.Ts)].PowerReadout is { } power)
+        string? clock = inInterval ? bucket.ClockReadout : bucket.ClockReadout is null ? null : "Clock --";
+        if (inInterval && bucket.ClockSamples is { Count: > 0 } samples)
+        {
+            var sample = samples[0];
+            for (int i = 1; i < samples.Count; i++)
+                if (Math.Abs(samples[i].Ts - hts) < Math.Abs(sample.Ts - hts)) sample = samples[i];
+            string time = DateTimeOffset.FromUnixTimeSeconds(sample.Ts).ToLocalTime()
+                .ToString(TimeFormat.Use12Hour ? "h:mm:ss tt" : "HH:mm:ss", CultureInfo.InvariantCulture);
+            clock = sample.Mhz is { } mhz ? $"{time}   {mhz:0} MHz" : $"{time}   Clock --";
+        }
+        if (inInterval && bucket.PowerReadout is { } power)
             line2 = line2.Length == 0 ? power : $"{line2}   {power}";
         FormattedText t1f = Label(line1, MonoSemiFace, 11, TextBrush, dip);
         FormattedText t2f = Label(line2, MonoFace, 10.5, TextDimBrush, dip);
 
-        double boxW = Math.Max(t1f.Width, t2f.Width) + 20;
+        var clockText = clock is null ? null : Label(clock, MonoSemiFace, 11, AccentBrush, dip);
+        double boxW = Math.Max(Math.Max(t1f.Width, t2f.Width), clockText?.Width ?? 0) + 20;
         double boxH = 14 + t1f.Height + (line2.Length > 0 ? t2f.Height + 3 : 0);
+        if (clockText is not null) boxH += clockText.Height + 4;
         double bx = Math.Clamp(cx + 12, MarginLeft, Math.Max(MarginLeft, w - boxW - 4));
         double by = MarginTop + 6;
         dc.DrawRoundedRectangle(BoxBrush, BoxPen, new Rect(bx, by, boxW, boxH), 2, 2);
         dc.DrawText(t1f, new Point(bx + 10, by + 7));
         if (line2.Length > 0)
             dc.DrawText(t2f, new Point(bx + 10, by + 10 + t1f.Height));
+        if (clockText is not null)
+            dc.DrawText(clockText, new Point(bx + 10, by + boxH - clockText.Height - 7));
     }
 
     // ------------------------------------------------------------- caches

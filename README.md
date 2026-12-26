@@ -2,29 +2,48 @@
 
 **Your PC's thermal diagnostician.**
 
-DeltaT sits in your system tray, watches your CPU, GPU, and SSD temperatures against the weather outside, and learns what normal looks like for your specific machine. When something starts drifting, it does not just tell you the number moved. It tells you **what is actually driving it**: dried out paste, dust and airflow, a fan that is failing, a cooler that has come loose, an overclock you asked for, or simply a hot room.
+DeltaT runs in the Windows system tray and learns how your CPU and GPU respond to load, weather, power draw and fan speed. When temperatures drift, it shows what changed and which cooling problems fit the readings.
+
+[Download the latest Windows installer](https://github.com/azmurtaza/DeltaT/releases/latest) · [What changed in v2.6.0](https://github.com/azmurtaza/DeltaT/releases/tag/v2.6.0)
 
 ## Why is this laptop running hotter?
 
-In this simulated month, the CPU runs **13.9°C hotter than its baseline** at the same 35 W. Even at idle the temperature gap persists, and the fans are spinning faster. DeltaT flags **restricted airflow** as the likely cause and suggests checking for dust first.
+In this simulated month, the CPU draws about **35 W** in both periods. The fans spin faster, yet the CPU runs **13.9°C warmer** after correction. The gap persists even at idle. DeltaT flags restricted airflow and suggests checking for dust first.
 
-![DeltaT flags airflow as the likely cause, with CPU health at 21 and GPU health at 34](docs/screenshots/dashboard.png)
+![DeltaT 2.6 Readings view showing a 13.9°C rise above baseline, airflow warning, CPU score of 21 and GPU score of 33](docs/screenshots/dashboard.png)
+
+**How did the CPU get 21?** Open **Why** to see the deductions for excess heat, throttling and faster heating. **Evidence** shows how much of the week DeltaT could compare. In this example, the CPU spent 41 hours under load and hit its thermal limit 11 times.
+
+<details>
+<summary>See the score breakdown and the underlying measurements</summary>
+
+![CPU score breakdown with deductions and their share of the points lost](docs/screenshots/dashboard_why.png)
+
+![Comparable time, loaded hours and thermal limit hits in the Evidence view](docs/screenshots/dashboard_evidence.png)
+
+</details>
 
 ### When did it start?
 
-Daily CPU peaks climb through the month. The red markers cluster in the final week, when the CPU throttled **11 times** and reached **98.7°C**.
+Follow the daily CPU peaks across 30 days. The dashed line tracks outdoor temperature. The red **T** markers cluster in the final week as the CPU starts throttling.
 
-![Thirty days of CPU temperatures with outdoor temperature and throttle markers](docs/screenshots/trends_cpu_30d.png)
+![Thirty days of CPU temperatures, with a rising trend and eleven throttle events near the end](docs/screenshots/trends_cpu_30d.png)
 
 ### Did the workload change?
 
-Compare the same load levels across two weeks. The orange line sits above the previous week at every level, from idle through full load. At full load the gap is **5.7°C** after correcting for weather.
+Compare the same load levels across two weeks. The orange line sits above the previous week from idle through full load. At full load the gap is **5.7°C** after correcting for weather.
 
-![CPU temperature rise by load level for the last seven days versus the previous seven](docs/screenshots/trends_compare.png)
+![CPU temperature rise at five load levels for the last seven days versus the previous seven](docs/screenshots/trends_compare.png)
 
-| GPU temperatures over seven days | CPU and GPU fingerprint test |
+### What was the GPU doing at the time?
+
+Hover over a point in **24H** to see a timestamped graphics clock sample and the average power for that minute. The clock at the top right stays live. Scroll to zoom or drag to pan.
+
+![GPU temperature graph with a timestamped clock sample and minute-average power in the tooltip](docs/screenshots/trends_gpu_24h.png)
+
+| GPU workload peaks over seven days | CPU and GPU fingerprint test |
 | --- | --- |
-| ![GPU workload peaks and three throttle events](docs/screenshots/trends_gpu_7d.png) | ![Fingerprint results showing peak temperature, sustained temperature and heating rate](docs/screenshots/fingerprint_workup.png) |
+| ![GPU temperature cycles and three thermal limit events](docs/screenshots/trends_gpu_7d.png) | ![Fingerprint results showing peak temperature, sustained temperature and heating rate](docs/screenshots/fingerprint_workup.png) |
 
 ## Why it is different
 

@@ -63,11 +63,11 @@
                     <DockPanel Margin="2,0,0,6">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0"
                                     Visibility="{Binding ShowClock, Converter={StaticResource BoolToVis}}"
-                                    ToolTip="Latest sensor reading. Some hardware updates its clock every 30 seconds.">
-                            <TextBlock Style="{StaticResource Text.Caption}" Text="{Binding ClockLabel}"
+                                    ToolTip="Live clock. Some sensors refresh every 30 seconds. Hover over 24H for recorded samples. Longer ranges show hourly averages.">
+                            <TextBlock Style="{StaticResource Text.Caption}" Foreground="{StaticResource Brush.TextDim}" Text="{Binding ClockLabel}"
                                        VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBlock Style="{StaticResource Text.Body}" FontFamily="{StaticResource Font.Mono}"
-                                       VerticalAlignment="Center" Text="{Binding ClockText}"/>
+                                       VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Brush.Accent}" Text="{Binding ClockText}"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <Rectangle Width="14" Height="2" Fill="{StaticResource Brush.Accent}" VerticalAlignment="Center"/>

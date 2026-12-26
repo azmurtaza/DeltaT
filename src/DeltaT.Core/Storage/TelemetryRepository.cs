@@ -7,7 +7,7 @@ namespace DeltaT.Core.Storage;
 public sealed record RawSampleRow(
     long Ts, ComponentKind Kind, string Name,
     double? Temp, double? Hotspot, double? Load, double? Fan, double? Power,
-    bool Throttling, double? Ambient, bool OnAc);
+    bool Throttling, double? Ambient, bool OnAc, double? ClockMhz = null);
 
 /// <summary>Accumulated statistics for one (minute, component, bucket, band, power) cell.</summary>
 public sealed class MinuteAccum
@@ -39,6 +39,8 @@ public sealed class MinuteAccum
     // component's paste. Zero-count on a machine with a single paste component.
     public double CoPowerSum;
     public int CoPowerN;
+    public double ClockSum;
+    public int ClockN;
 }
 
 public sealed record BucketStat(
@@ -50,7 +52,9 @@ public sealed record BucketStat(
     // Mean package power the OTHER paste component drew over the same minutes.
     double? CoPowerAvg = null);
 
-public sealed record SeriesPoint(long Ts, double? TempAvg, double? TempMin, double? TempMax, double? LoadAvg, double? Ambient, double? PowerW = null);
+public readonly record struct ClockSample(long Ts, double? Mhz);
+
+public sealed record SeriesPoint(long Ts, double? TempAvg, double? TempMin, double? TempMax, double? LoadAvg, double? Ambient, double? PowerW = null, double? ClockMhz = null);
 
 /// <summary>One (week, load bucket, ambient band) loaded-cell aggregate — the raw
 /// material for long-term drift/step detection. DeltaAvg is the mean rise-over-ambient.</summary>
@@ -116,8 +120,8 @@ public sealed class TelemetryRepository
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO samples(ts,kind,name,temp,hotspot,load,fan,power,throttling,ambient,on_ac)
-            VALUES($ts,$kind,$name,$temp,$hotspot,$load,$fan,$power,$throttling,$ambient,$onac);
+            INSERT INTO samples(ts,kind,name,temp,hotspot,load,fan,power,throttling,ambient,on_ac,clock_mhz)
+            VALUES($ts,$kind,$name,$temp,$hotspot,$load,$fan,$power,$throttling,$ambient,$onac,$clock);
             """;
         var pTs = cmd.Parameters.Add("$ts", SqliteType.Integer);
         var pKind = cmd.Parameters.Add("$kind", SqliteType.Text);
@@ -127,6 +131,7 @@ public sealed class TelemetryRepository
         var pLoad = cmd.Parameters.Add("$load", SqliteType.Real);
         var pFan = cmd.Parameters.Add("$fan", SqliteType.Real);
         var pPower = cmd.Parameters.Add("$power", SqliteType.Real);
+        var pClock = cmd.Parameters.Add("$clock", SqliteType.Real);
         var pThr = cmd.Parameters.Add("$throttling", SqliteType.Integer);
         var pAmb = cmd.Parameters.Add("$ambient", SqliteType.Real);
         var pAc = cmd.Parameters.Add("$onac", SqliteType.Integer);
@@ -141,6 +146,7 @@ public sealed class TelemetryRepository
             pLoad.Value = (object?)r.Load ?? DBNull.Value;
             pFan.Value = (object?)r.Fan ?? DBNull.Value;
             pPower.Value = (object?)r.Power ?? DBNull.Value;
+            pClock.Value = r.ClockMhz is > 0 and <= 10000 and { } mhz ? mhz : DBNull.Value;
             pThr.Value = r.Throttling ? 1 : 0;
             pAmb.Value = (object?)r.Ambient ?? DBNull.Value;
             pAc.Value = r.OnAc ? 1 : 0;
@@ -159,8 +165,8 @@ public sealed class TelemetryRepository
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO agg_minute(minute,kind,name,bucket,band,on_ac,mode,n,temp_sum,temp_min,temp_max,load_sum,delta_sum,delta_n,fan_sum,fan_n,throttle_n,gap_sum,gap_n,power_sum,power_n,co_power_sum,co_power_n)
-            VALUES($m,$kind,$name,$bucket,$band,$onac,$mode,$n,$tsum,$tmin,$tmax,$lsum,$dsum,$dn,$fsum,$fn,$thn,$gsum,$gn,$psum,$pn,$cpsum,$cpn)
+            INSERT INTO agg_minute(minute,kind,name,bucket,band,on_ac,mode,n,temp_sum,temp_min,temp_max,load_sum,delta_sum,delta_n,fan_sum,fan_n,throttle_n,gap_sum,gap_n,power_sum,power_n,co_power_sum,co_power_n,clock_sum,clock_n)
+            VALUES($m,$kind,$name,$bucket,$band,$onac,$mode,$n,$tsum,$tmin,$tmax,$lsum,$dsum,$dn,$fsum,$fn,$thn,$gsum,$gn,$psum,$pn,$cpsum,$cpn,$clockSum,$clockN)
             ON CONFLICT(minute,kind,name,bucket,band,on_ac,mode) DO UPDATE SET
                 n = n + excluded.n,
                 temp_sum = temp_sum + excluded.temp_sum,
@@ -177,7 +183,9 @@ public sealed class TelemetryRepository
                 power_sum = power_sum + excluded.power_sum,
                 power_n = power_n + excluded.power_n,
                 co_power_sum = co_power_sum + excluded.co_power_sum,
-                co_power_n = co_power_n + excluded.co_power_n;
+                co_power_n = co_power_n + excluded.co_power_n,
+                clock_sum = clock_sum + excluded.clock_sum,
+                clock_n = clock_n + excluded.clock_n;
             """;
         AddAggParams(cmd);
         foreach (MinuteAccum a in minutes)
@@ -214,6 +222,8 @@ public sealed class TelemetryRepository
         cmd.Parameters.Add("$pn", SqliteType.Integer);
         cmd.Parameters.Add("$cpsum", SqliteType.Real);
         cmd.Parameters.Add("$cpn", SqliteType.Integer);
+        cmd.Parameters.Add("$clockSum", SqliteType.Real);
+        cmd.Parameters.Add("$clockN", SqliteType.Integer);
     }
 
     private static void FillAggParams(SqliteCommand cmd, MinuteAccum a)
@@ -240,6 +250,8 @@ public sealed class TelemetryRepository
         cmd.Parameters["$pn"].Value = a.PowerN;
         cmd.Parameters["$cpsum"].Value = a.CoPowerSum;
         cmd.Parameters["$cpn"].Value = a.CoPowerN;
+        cmd.Parameters["$clockSum"].Value = a.ClockSum;
+        cmd.Parameters["$clockN"].Value = a.ClockN;
     }
 
     /// <summary>Rebuilds every hour row in a range from its minutes, in one statement.
@@ -263,11 +275,11 @@ public sealed class TelemetryRepository
         {
             ins.Transaction = tx;
             ins.CommandText = """
-                INSERT INTO agg_hour(hour,kind,name,bucket,band,on_ac,mode,n,temp_sum,temp_min,temp_max,load_sum,delta_sum,delta_n,fan_sum,fan_n,throttle_n,gap_sum,gap_n,power_sum,power_n,co_power_sum,co_power_n)
+                INSERT INTO agg_hour(hour,kind,name,bucket,band,on_ac,mode,n,temp_sum,temp_min,temp_max,load_sum,delta_sum,delta_n,fan_sum,fan_n,throttle_n,gap_sum,gap_n,power_sum,power_n,co_power_sum,co_power_n,clock_sum,clock_n)
                 SELECT minute / 3600 * 3600, kind, name, bucket, band, on_ac, mode,
                        SUM(n), SUM(temp_sum), MIN(temp_min), MAX(temp_max), SUM(load_sum),
                        SUM(delta_sum), SUM(delta_n), SUM(fan_sum), SUM(fan_n), SUM(throttle_n),
-                       SUM(gap_sum), SUM(gap_n), SUM(power_sum), SUM(power_n), SUM(co_power_sum), SUM(co_power_n)
+                       SUM(gap_sum), SUM(gap_n), SUM(power_sum), SUM(power_n), SUM(co_power_sum), SUM(co_power_n), SUM(clock_sum), SUM(clock_n)
                 FROM agg_minute
                 WHERE minute >= $from AND minute < $to
                 GROUP BY minute / 3600 * 3600, kind, name, bucket, band, on_ac, mode;
@@ -295,11 +307,11 @@ public sealed class TelemetryRepository
         {
             ins.Transaction = tx;
             ins.CommandText = """
-                INSERT INTO agg_hour(hour,kind,name,bucket,band,on_ac,mode,n,temp_sum,temp_min,temp_max,load_sum,delta_sum,delta_n,fan_sum,fan_n,throttle_n,gap_sum,gap_n,power_sum,power_n,co_power_sum,co_power_n)
+                INSERT INTO agg_hour(hour,kind,name,bucket,band,on_ac,mode,n,temp_sum,temp_min,temp_max,load_sum,delta_sum,delta_n,fan_sum,fan_n,throttle_n,gap_sum,gap_n,power_sum,power_n,co_power_sum,co_power_n,clock_sum,clock_n)
                 SELECT $h, kind, name, bucket, band, on_ac, mode,
                        SUM(n), SUM(temp_sum), MIN(temp_min), MAX(temp_max), SUM(load_sum),
                        SUM(delta_sum), SUM(delta_n), SUM(fan_sum), SUM(fan_n), SUM(throttle_n),
-                       SUM(gap_sum), SUM(gap_n), SUM(power_sum), SUM(power_n), SUM(co_power_sum), SUM(co_power_n)
+                       SUM(gap_sum), SUM(gap_n), SUM(power_sum), SUM(power_n), SUM(co_power_sum), SUM(co_power_n), SUM(clock_sum), SUM(clock_n)
                 FROM agg_minute
                 WHERE minute >= $h AND minute < $h + 3600
                 GROUP BY kind, name, bucket, band, on_ac, mode;
@@ -804,7 +816,35 @@ public sealed class TelemetryRepository
         return list;
     }
 
-    /// <summary>Chart series. Resolution: "raw" (samples), "minute" or "hour" (aggregates).</summary>
+    /// <summary>Recorded clock samples grouped by the UTC minute of the chart reading.</summary>
+    public IReadOnlyDictionary<long, List<ClockSample>> GetClocksByMinute(ComponentKind kind, long fromTs, long toTs)
+    {
+        // For the 24 h crosshair only. Keep the narrow projection off the UI thread
+        // and preserve dropouts so a neighbouring clock cannot fill a missing sample.
+        using var conn = _db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT ts, clock_mhz FROM samples
+            WHERE kind=$kind AND ts BETWEEN $from AND $to
+            ORDER BY ts;
+            """;
+        cmd.Parameters.AddWithValue("$kind", kind.ToString());
+        cmd.Parameters.AddWithValue("$from", fromTs);
+        cmd.Parameters.AddWithValue("$to", toTs);
+        var byMinute = new Dictionary<long, List<ClockSample>>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            long ts = reader.GetInt64(0);
+            long minute = ts / 60 * 60;
+            if (!byMinute.TryGetValue(minute, out var samples))
+                byMinute[minute] = samples = new();
+            samples.Add(new ClockSample(ts, reader.IsDBNull(1) ? null : reader.GetDouble(1)));
+        }
+        return byMinute;
+    }
+
+    /// <summary>Chart series at raw, minute or hour resolution.</summary>
     public IReadOnlyList<SeriesPoint> GetSeries(ComponentKind kind, string? name, long fromTs, long toTs, string resolution)
     {
         using var conn = _db.Open();
@@ -813,14 +853,14 @@ public sealed class TelemetryRepository
         cmd.CommandText = resolution switch
         {
             "raw" => $"""
-                SELECT ts, temp, temp, temp, load, ambient, power FROM samples
+                SELECT ts, temp, temp, temp, load, ambient, power, clock_mhz FROM samples
                 WHERE kind=$kind {nameFilter} AND ts BETWEEN $from AND $to AND temp IS NOT NULL
                 ORDER BY ts;
                 """,
             "minute" => $"""
                 SELECT minute, SUM(temp_sum)/SUM(n), MIN(temp_min), MAX(temp_max), SUM(load_sum)/SUM(n),
                        CASE WHEN SUM(delta_n) > 0 THEN SUM(temp_sum)/SUM(n) - SUM(delta_sum)/SUM(delta_n) END,
-                       SUM(power_sum)/NULLIF(SUM(power_n), 0)
+                       SUM(power_sum)/NULLIF(SUM(power_n), 0), SUM(clock_sum)/NULLIF(SUM(clock_n), 0)
                 FROM agg_minute
                 WHERE kind=$kind {nameFilter} AND minute BETWEEN $from AND $to
                 GROUP BY minute ORDER BY minute;
@@ -828,7 +868,7 @@ public sealed class TelemetryRepository
             _ => $"""
                 SELECT hour, SUM(temp_sum)/SUM(n), MIN(temp_min), MAX(temp_max), SUM(load_sum)/SUM(n),
                        CASE WHEN SUM(delta_n) > 0 THEN SUM(temp_sum)/SUM(n) - SUM(delta_sum)/SUM(delta_n) END,
-                       SUM(power_sum)/NULLIF(SUM(power_n), 0)
+                       SUM(power_sum)/NULLIF(SUM(power_n), 0), SUM(clock_sum)/NULLIF(SUM(clock_n), 0)
                 FROM agg_hour
                 WHERE kind=$kind {nameFilter} AND hour BETWEEN $from AND $to
                 GROUP BY hour ORDER BY hour;
@@ -850,7 +890,8 @@ public sealed class TelemetryRepository
                 reader.IsDBNull(3) ? null : reader.GetDouble(3),
                 reader.IsDBNull(4) ? null : reader.GetDouble(4),
                 reader.IsDBNull(5) ? null : reader.GetDouble(5),
-                reader.IsDBNull(6) ? null : reader.GetDouble(6)));
+                reader.IsDBNull(6) ? null : reader.GetDouble(6),
+                reader.IsDBNull(7) ? null : reader.GetDouble(7)));
         }
         return list;
     }

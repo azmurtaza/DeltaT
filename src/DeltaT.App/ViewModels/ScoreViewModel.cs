@@ -26,6 +26,8 @@ public partial class ScoreViewModel : ObservableObject
     [ObservableProperty] private bool _provisional;
     // Locked, but nothing comparable measured yet: the dial shows "--", not a hollow 100.
     [ObservableProperty] private bool _awaitingData;
+    [ObservableProperty] private string _impact = "--";
+    [ObservableProperty] private string _driver = "Waiting for data";
 
     public ScoreViewModel(string label) => Label = label;
 
@@ -53,9 +55,38 @@ public partial class ScoreViewModel : ObservableObject
 
         VerdictLabel = score.Verdict.Label();
         VerdictShort = score.Verdict.ShortLabel();
-        TopReason = score.Reasons.Count > 0 ? score.Reasons[0].Text : "";
+        var losses = score.Deductions.ToList();
+        Impact = score.PointsLost switch
+        {
+            null => "--",
+            0 => "0",
+            int n => $"-{n}"
+        };
+        Driver = score.PointsLost switch
+        {
+            null => score.AwaitingData ? "Waiting for load" : "Learning",
+            0 => score.Provisional ? "Early estimate" : "No points lost",
+            _ => DriverName(losses.FirstOrDefault()?.Code)
+                 + (losses.Count > 1 ? $" +{losses.Count - 1}" : "")
+        };
+        TopReason = string.Join("\n\n", losses.Select(r => $"{r.PointsLost:0.##} pts lost  {r.Text}")
+            .Concat(score.Reasons.Where(r => r.PointsLost == 0).Select(r => r.Text)));
+        if (score.PointsLost is > 0)
+            TopReason = $"100 - {losses.Sum(r => r.PointsLost):0.##} points = {score.Value} after rounding and limits.\n\n" + TopReason;
         CalibrationConstraint = score.CalibrationConstraint;
     }
+
+    internal static string DriverName(string? code) => code switch
+    {
+        "soak" => "Faster heating",
+        "cooldown" => "Slower cooling",
+        "delta-excess" => "Extra heat",
+        "throttle" => "Throttling",
+        "headroom" => "Near limit",
+        "beyond-chassis" => "Over ceiling",
+        "hotspot-gap" => "Hotspot gap",
+        _ => "Thermal loss"
+    };
 
     public static (string Note, bool Active) DescribeFan(ComponentScore score)
     {

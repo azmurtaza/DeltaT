@@ -407,8 +407,7 @@ public sealed class HardwareSensorSource : ISensorSource
                 case SensorType.Power when sensor.Name == "CPU Cores":
                     s.PowerCores = sensor;
                     break;
-                case SensorType.Clock when sensor.Name.StartsWith("CPU Core #", StringComparison.Ordinal)
-                                        || sensor.Name.StartsWith("Core #", StringComparison.Ordinal):
+                case SensorType.Clock when IsCoreClock(sensor.Name):
                     s.CoreClocks.Add(sensor);
                     break;
             }
@@ -709,6 +708,13 @@ public sealed class HardwareSensorSource : ISensorSource
             limit,
             CoreClockMhz: nv.GraphicsClockMhz ?? Clock(s.GraphicsClock));
     }
+
+    // Hybrid Intel parts identify performance and efficiency cores separately.
+    internal static bool IsCoreClock(string name) =>
+        name.StartsWith("CPU Core #", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("Core #", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("P-Core #", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("E-Core #", StringComparison.OrdinalIgnoreCase);
 
     private static double? Clock(ISensor? sensor) =>
         sensor?.Value is > 0 and <= 10000 and { } mhz ? mhz : null;
