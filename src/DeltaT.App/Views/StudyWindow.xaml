@@ -37,25 +37,13 @@
         </Border>
         <DockPanel Grid.Row="1" Margin="24">
             <StackPanel DockPanel.Dock="Top">
-                <TextBlock Text="OPTIONAL THERMAL REPORT" FontFamily="Bahnschrift" FontSize="19"
+                <TextBlock Text="HELP IMPROVE TEMPERATURE PREDICTIONS" FontFamily="Bahnschrift" FontSize="19"
                            Foreground="{StaticResource Brush.Accent}"/>
                 <TextBlock Style="{StaticResource Text.Body}" Margin="0,12" TextWrapping="Wrap"
                     Text="Agree to send two reports for DeltaT model training to the developer via Cloudflare. The first sends now using the last 30 days. The next sends automatically after 30 days using new readings. Cancel in Settings > Community before it sends. Offline retries last up to 7 days. The developer keeps reports for up to 90 days. The host may log IPs."/>
-                <TextBlock Style="{StaticResource Text.Dim}" TextWrapping="Wrap" Margin="0,0,0,12"
-                    Text="Each row shows relative minute, chip, ambient source (0 weather, 1 fixed), temperature (°C), ambient (°C), load (%), chip power (W), other chip power (W) and fan RPM. A null means unavailable. Up to 240 readings per report. A random ID links the two reports."/>
-            </StackPanel>
-            <StackPanel DockPanel.Dock="Bottom">
-                <TextBlock x:Name="Status" Style="{StaticResource Text.Body}" TextWrapping="Wrap" Margin="0,12"/>
-                <DockPanel x:Name="Confirmation" Visibility="Collapsed" Margin="0,0,0,12">
-                    <Button x:Name="ConfirmWithdraw" DockPanel.Dock="Right" Content="CONFIRM CANCELLATION"
-                            Style="{StaticResource Button.Ghost}" Click="OnStudyAction" Margin="12,0,0,0"/>
-                    <TextBlock Style="{StaticResource Text.Body}" VerticalAlignment="Center" TextWrapping="Wrap"
-                               Text="Stop scheduled sharing? Reports already sent are kept under the study retention policy."/>
-                </DockPanel>
-                <Button x:Name="Withdraw" Content="Cancel sharing" HorizontalAlignment="Left"
-                        Style="{StaticResource Button.Link}" Foreground="{StaticResource Brush.TextDim}"
-                        Visibility="Collapsed" Click="OnWithdraw" Margin="0,0,0,8"/>
-                <DockPanel LastChildFill="False">
+                <DockPanel LastChildFill="False" Margin="0,0,0,12">
+                    <Button x:Name="RefreshPreview" DockPanel.Dock="Left" Content="REFRESH"
+                            Visibility="Collapsed" Style="{StaticResource Button.Link}" Click="OnRefresh"/>
                     <Button x:Name="SharingOptions" DockPanel.Dock="Left" Content="Sharing options"
                             Style="{StaticResource Button.Link}" Foreground="{StaticResource Brush.TextDim}"
                             VerticalAlignment="Center" Visibility="Collapsed" Click="OnSharingOptions"/>
@@ -66,6 +54,20 @@
                                 Margin="12,0,0,0" IsEnabled="False" Click="OnStudyAction"/>
                     </StackPanel>
                 </DockPanel>
+                <TextBlock x:Name="Status" Style="{StaticResource Text.Body}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <TextBlock Style="{StaticResource Text.Dim}" TextWrapping="Wrap" Margin="0,0,0,12"
+                    Text="Each row shows relative minute, chip, ambient source (0 weather, 1 fixed), temperature (°C), ambient (°C), load (%), chip power (W), other chip power (W) and fan RPM. A null means unavailable. Up to 240 readings per report. A random ID links the two reports."/>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Bottom">
+                <DockPanel x:Name="Confirmation" Visibility="Collapsed" Margin="0,0,0,12">
+                    <Button x:Name="ConfirmWithdraw" DockPanel.Dock="Right" Content="CONFIRM CANCELLATION"
+                            Style="{StaticResource Button.Ghost}" Click="OnStudyAction" Margin="12,0,0,0"/>
+                    <TextBlock Style="{StaticResource Text.Body}" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Text="Stop scheduled sharing? Reports already sent are kept under the study retention policy."/>
+                </DockPanel>
+                <Button x:Name="Withdraw" Content="Cancel sharing" HorizontalAlignment="Left"
+                        Style="{StaticResource Button.Link}" Foreground="{StaticResource Brush.TextDim}"
+                        Visibility="Collapsed" Click="OnWithdraw" Margin="0,0,0,8"/>
             </StackPanel>
             <TextBox x:Name="Preview" Style="{StaticResource Input}" IsReadOnly="True" IsTabStop="False"
                      VerticalAlignment="Stretch" VerticalContentAlignment="Top"

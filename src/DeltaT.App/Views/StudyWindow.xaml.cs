@@ -10,13 +10,20 @@ public partial class StudyWindow : Window
     private StudyState? _draft;
     private bool _busy;
 
-    internal StudyWindow(StudyService study, StudyState? simulatedState = null)
+    internal StudyWindow(StudyService study, StudyState? simulatedState = null, bool previewDemo = false)
     {
         InitializeComponent();
         _study = study;
         if (App.IsSimulated && simulatedState is not null)
         {
             ShowState(simulatedState);
+            return;
+        }
+        if (App.IsSimulated && previewDemo)
+        {
+            Preview.Text = study.Preview(study.Draft()) ?? "";
+            Send.IsEnabled = Preview.Text.Length > 0;
+            Status.Text = "Simulated preview. Nothing will be sent.";
             return;
         }
         if (!StudyService.Configured || App.IsSimulated)
@@ -28,19 +35,31 @@ public partial class StudyWindow : Window
         Loaded += async (_, _) =>
         {
             if (_study.State is { } state) { ShowState(state); return; }
-            Status.Text = "Preparing a local preview. Nothing sent.";
-            try
-            {
-                _draft = study.Draft();
-                Preview.Text = await Task.Run(() => study.Preview(_draft)) ?? "";
-                Send.IsEnabled = Preview.Text.Length > 0;
-                Status.Text = Send.IsEnabled
-                    ? "Optional. Agree sends this report now and one more in 30 days."
-                    : "No eligible history yet. Try again after plugged-in use with power and ambient readings.";
-            }
-            catch { Status.Text = "Could not prepare the report. Nothing was sent."; }
+            await PreparePreviewAsync();
         };
     }
+
+    private async Task PreparePreviewAsync()
+    {
+        RefreshPreview.Visibility = Visibility.Collapsed;
+        Status.Text = "Preparing a local preview. Nothing sent.";
+        try
+        {
+            var draft = _study.Draft();
+            string? body = await Task.Run(() => _study.Preview(draft));
+            if (!IsVisible) return;
+            _draft = draft;
+            Preview.Text = body ?? "";
+            Send.IsEnabled = Preview.Text.Length > 0;
+            Status.Text = Send.IsEnabled
+                ? "Review your first report below. Sharing is optional."
+                : "No report yet. After a minute plugged in with power and ambient readings, refresh here or open Settings > Community > Thermal Study.";
+        }
+        catch { Status.Text = "Could not prepare the report. Nothing was sent."; }
+        if (!Send.IsEnabled) RefreshPreview.Visibility = Visibility.Visible;
+    }
+
+    private async void OnRefresh(object sender, RoutedEventArgs e) => await PreparePreviewAsync();
 
     private void ShowState(StudyState s)
     {

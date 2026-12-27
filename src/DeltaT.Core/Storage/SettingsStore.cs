@@ -159,6 +159,7 @@ public static class SettingsKeys
     public const string UpdateAttemptUtc = "app.updateAttemptUtc";         // when the last attempt started
     public const string UpdateFailureNoticed = "app.updateFailNoticed";    // version whose failure was already reported to the user
 
+    public const string StudyReviewShown = "study.reviewShown.v1";
     public const string WhatsNewShownVersion = "app.whatsNewShown"; // "M.m.b" of the last release whose what's-new popup was shown
 
     // Overclocker-friendly warning limits. Concern override is the sustained-average

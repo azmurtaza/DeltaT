@@ -16,8 +16,10 @@ Nothing you don't take action on is ever sent off your device.
 
 ## Optional thermal study
 
-In study-enabled builds, Settings > Community > Thermal Study shows a local
-preview. Only **Agree and send now** authorizes the two reports below.
+DeltaT offers a local preview the first time you open the main window in
+a study-enabled build with the direct invitation. Closing it or choosing
+**No thanks** sends nothing. You can reopen the preview from Settings >
+Community > Thermal Study. Only **Agree and send now** authorizes the two reports below.
 Skipping keeps all features. DeltaT sends the first report immediately from
 the preceding 30 days of available measurements. The second uses the next
 30 days and sends automatically when due or on next launch within seven days.

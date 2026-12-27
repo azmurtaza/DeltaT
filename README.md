@@ -4,7 +4,7 @@
 
 DeltaT runs in the Windows system tray and learns how your CPU and GPU respond to load, weather, power draw and fan speed. When temperatures drift, it shows what changed and which cooling problems fit the readings.
 
-[Project site](https://azmurtaza.github.io/DeltaT/) · [Download the latest Windows installer](https://github.com/azmurtaza/DeltaT/releases/latest) · [What changed in v2.6.5](https://github.com/azmurtaza/DeltaT/releases/tag/v2.6.5)
+[Project site](https://azmurtaza.github.io/DeltaT/) · [Download the latest Windows installer](https://github.com/azmurtaza/DeltaT/releases/latest) · [What changed in v2.6.6](https://github.com/azmurtaza/DeltaT/releases/tag/v2.6.6)
 
 ## Why is this laptop running hotter?
 

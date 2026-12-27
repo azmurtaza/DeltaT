@@ -416,6 +416,10 @@ public partial class App : Application
                 if (IsSimulated && _db != null)
                 {
                     using var demo = new StudyService(_db);
+                    var invitation = new StudyWindow(demo, previewDemo: true) { Owner = _window };
+                    invitation.Show();
+                    await Shot(invitation, "thermal-study-invitation");
+                    invitation.Close();
                     var sample = StudyState.Join(new Guid("d311a400-0000-4000-8000-000000000001"),
                         DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "").Delivered();
                     var study = new StudyWindow(demo, sample) { Owner = _window };
@@ -773,6 +777,26 @@ public partial class App : Application
             _window.WindowState = WindowState.Normal;
         _window.Activate();
 
+        // A tray-only launch must not consume the invitation. Opening the review
+        // replaces this release's changelog and never grants consent.
+        if (_study is { State: null } && !_settings!.GetBool(SettingsKeys.StudyReviewShown, false)
+            && !_studyReviewQueued)
+        {
+            _pendingWhatsNew = null;
+            _studyReviewQueued = true;
+            Dispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    if (_window.IsVisible && _study.State is null)
+                        ReviewStudy(_window);
+                }
+                catch (Exception ex) { Log("study-review", ex); }
+                finally { _studyReviewQueued = false; }
+            });
+            return;
+        }
+
         // First time the window is actually up this session, surface the what's-new popup if
         // this launch upgraded into a version with notes. Deferred so ShowMainWindow returns
         // first, and one-shot (the field is cleared), so it can't stack.
@@ -851,6 +875,7 @@ public partial class App : Application
     }
 
     private StudyService? _study;
+    private bool _studyReviewQueued;
 
     internal void ReviewStudy(Window? owner)
     {
@@ -859,7 +884,9 @@ public partial class App : Application
             MessageBox.Show("The thermal study is unavailable in this build. Nothing is shared.", "DeltaT");
             return;
         }
-        new StudyWindow(_study) { Owner = owner }.ShowDialog();
+        var review = new StudyWindow(_study) { Owner = owner };
+        review.ContentRendered += (_, _) => _settings!.SetDeferred(SettingsKeys.StudyReviewShown, "1");
+        review.ShowDialog();
     }
 
     internal static void OpenIssues()
