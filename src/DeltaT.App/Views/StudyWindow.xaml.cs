@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using DeltaT.App.Services;
 using DeltaT.Core.Storage;
 
@@ -7,6 +8,7 @@ namespace DeltaT.App.Views;
 public partial class StudyWindow : Window
 {
     private readonly StudyService _study;
+    private readonly bool _manageReports;
     private StudyState? _draft;
     private bool _busy;
     internal bool RemindersDisabled
@@ -15,10 +17,13 @@ public partial class StudyWindow : Window
         set => StopReminders.IsChecked = value;
     }
 
-    internal StudyWindow(StudyService study, StudyState? simulatedState = null, bool previewDemo = false)
+    internal StudyWindow(StudyService study, StudyState? simulatedState = null, bool previewDemo = false,
+        bool fromSettings = false)
     {
         InitializeComponent();
         _study = study;
+        // Only a separate visit to Settings can manage an existing enrollment.
+        _manageReports = fromSettings && (App.IsSimulated ? simulatedState : study.State) is { Pending: true };
         StopReminders.Checked += (_, _) => UpdateReminderText();
         StopReminders.Unchecked += (_, _) => UpdateReminderText();
         if (App.IsSimulated && simulatedState is not null)
@@ -77,10 +82,11 @@ public partial class StudyWindow : Window
     private void ShowState(StudyState s)
     {
         Dismiss.Content = "CLOSE";
+        DockPanel.SetDock(Dismiss, Dock.Right);
         Dismiss.Style = (Style)FindResource("Button.Primary");
         Send.Visibility = Invitation.Visibility = ReminderRow.Visibility = Preview.Visibility = Visibility.Collapsed;
         Withdraw.Content = s.Phase == "first" ? "Cancel reports" : "Cancel follow-up";
-        Withdraw.Visibility = s.Pending ? Visibility.Visible : Visibility.Collapsed;
+        Withdraw.Visibility = _manageReports && s.Pending ? Visibility.Visible : Visibility.Collapsed;
         Confirmation.Visibility = Visibility.Collapsed;
         StudyId.Text = $"Study ID   {s.Id:N}";
         StudyId.Visibility = Visibility.Visible;
@@ -95,6 +101,8 @@ public partial class StudyWindow : Window
             "no data" => ("No readings available", "There were no eligible readings to send. The study has ended."),
             _ => ("The study has ended", "DeltaT could not confirm delivery. No more reports are scheduled.")
         };
+        if (s.Pending && !_manageReports)
+            Status.Text += "\nManage your reports in Settings > Community > Thermal Study.";
     }
 
     private void OnPreview(object sender, RoutedEventArgs e)
@@ -115,6 +123,7 @@ public partial class StudyWindow : Window
 
     private void OnWithdraw(object sender, RoutedEventArgs e)
     {
+        if (!_manageReports) return;
         Confirmation.Visibility = Visibility.Visible;
         Withdraw.Visibility = Visibility.Collapsed;
         Keep.Focus();
@@ -124,7 +133,7 @@ public partial class StudyWindow : Window
     {
         if (_busy || App.IsSimulated) return;
         bool withdrawing = ReferenceEquals(sender, ConfirmWithdraw);
-        if (withdrawing && _study.State?.Pending != true) return;
+        if (withdrawing && (!_manageReports || _study.State?.Pending != true)) return;
         if (!withdrawing && (_study.State != null || _draft == null)) return;
         _busy = true;
         Send.IsEnabled = ConfirmWithdraw.IsEnabled = Dismiss.IsEnabled = Keep.IsEnabled = false;

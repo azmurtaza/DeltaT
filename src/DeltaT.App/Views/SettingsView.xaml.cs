@@ -60,7 +60,7 @@ public partial class SettingsView : UserControl
     }
 
     private void OnStudy(object sender, RoutedEventArgs e) =>
-        ((App)Application.Current).ReviewStudy(Window.GetWindow(this));
+        ((App)Application.Current).ReviewStudy(Window.GetWindow(this), fromSettings: true);
 
     private void OnIssues(object sender, RoutedEventArgs e) => App.OpenIssues();
 

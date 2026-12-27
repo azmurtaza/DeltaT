@@ -39,25 +39,23 @@
             <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
                 <StackPanel x:Name="Confirmation" Visibility="Collapsed" Margin="0,0,0,12">
                     <TextBlock Style="{StaticResource Text.Body}" TextWrapping="Wrap"
-                               Text="Stop future reports? This won't remove reports already sent."/>
+                               Text="Cancel the scheduled report? Reports already sent will be kept."/>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <Button x:Name="Keep" Content="Keep scheduled" Style="{StaticResource Button.Ghost}" Click="OnKeep"/>
-                        <Button x:Name="ConfirmWithdraw" Content="Stop future reports" Margin="12,0,0,0"
+                        <Button x:Name="ConfirmWithdraw" Content="Confirm cancellation" Margin="12,0,0,0"
                                 Style="{StaticResource Button.Ghost}" Click="OnStudyAction"/>
                     </StackPanel>
                 </StackPanel>
                 <DockPanel LastChildFill="False">
+                    <Button x:Name="Dismiss" DockPanel.Dock="Left" Content="NO THANKS" IsCancel="True" IsDefault="True"
+                            Style="{StaticResource Button.Ghost}" Click="OnDismiss"/>
                     <Button x:Name="Withdraw" DockPanel.Dock="Left" Content="Cancel follow-up"
                             Style="{StaticResource Button.Link}" Foreground="{StaticResource Brush.TextDim}"
                             FontSize="11" Visibility="Collapsed" Click="OnWithdraw" VerticalAlignment="Center"/>
-                    <Button x:Name="RefreshPreview" DockPanel.Dock="Left" Content="Refresh"
+                    <Button x:Name="RefreshPreview" DockPanel.Dock="Left" Content="Refresh" Margin="12,0,0,0"
                             Visibility="Collapsed" Style="{StaticResource Button.Link}" Click="OnRefresh"/>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button x:Name="Dismiss" Content="NO THANKS" IsCancel="True" IsDefault="True"
-                                Style="{StaticResource Button.Ghost}" Click="OnDismiss"/>
-                        <Button x:Name="Send" Content="AGREE AND SEND NOW" Style="{StaticResource Button.Primary}"
-                                Margin="12,0,0,0" IsEnabled="False" Click="OnStudyAction"/>
-                    </StackPanel>
+                    <Button x:Name="Send" DockPanel.Dock="Right" Content="AGREE AND SEND NOW"
+                            Style="{StaticResource Button.Primary}" IsEnabled="False" Click="OnStudyAction"/>
                 </DockPanel>
             </StackPanel>
             <ScrollViewer VerticalScrollBarVisibility="Auto">

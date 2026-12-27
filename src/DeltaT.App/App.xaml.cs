@@ -430,12 +430,16 @@ public partial class App : Application
                     var study = new StudyWindow(demo, sample) { Owner = _window };
                     study.Show();
                     await Shot(study, "thermal-study");
-                    if (study.FindName("Withdraw") is Button withdraw)
+                    study.Close();
+                    var manage = new StudyWindow(demo, sample, fromSettings: true) { Owner = _window };
+                    manage.Show();
+                    await Shot(manage, "thermal-study-settings");
+                    if (manage.FindName("Withdraw") is Button withdraw)
                     {
                         withdraw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        await Shot(study, "thermal-study-confirmation");
+                        await Shot(manage, "thermal-study-confirmation");
                     }
-                    study.Close();
+                    manage.Close();
                 }
             }
         }
@@ -904,14 +908,15 @@ public partial class App : Application
         return true;
     }
 
-    internal void ReviewStudy(Window? owner)
+    internal void ReviewStudy(Window? owner, bool fromSettings = false)
     {
         if (_study is null)
         {
             MessageBox.Show("The thermal study is unavailable in this build. Nothing is shared.", "DeltaT");
             return;
         }
-        var review = new StudyWindow(_study) { Owner = owner, RemindersDisabled = _invitations!.Disabled };
+        var review = new StudyWindow(_study, fromSettings: fromSettings)
+            { Owner = owner, RemindersDisabled = _invitations!.Disabled };
         try
         {
             _studyReviewQueued = true;
