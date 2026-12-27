@@ -19,6 +19,8 @@ public partial class StudyWindow : Window
     {
         InitializeComponent();
         _study = study;
+        StopReminders.Checked += (_, _) => UpdateReminderText();
+        StopReminders.Unchecked += (_, _) => UpdateReminderText();
         if (App.IsSimulated && simulatedState is not null)
         {
             ShowState(simulatedState);
@@ -27,8 +29,8 @@ public partial class StudyWindow : Window
         if (App.IsSimulated && previewDemo)
         {
             Preview.Text = study.Preview(study.Draft()) ?? "";
-            Send.IsEnabled = Preview.Text.Length > 0;
-            Status.Text = "Simulated preview. Nothing will be sent.";
+            ViewReport.IsEnabled = Send.IsEnabled = Preview.Text.Length > 0;
+            UpdateReminderText();
             return;
         }
         if (!StudyService.Configured || App.IsSimulated)
@@ -44,6 +46,13 @@ public partial class StudyWindow : Window
         };
     }
 
+    private void UpdateReminderText()
+    {
+        if (Send.IsEnabled)
+            Status.Text = RemindersDisabled ? "You can still join later in Settings > Community."
+                : "If you skip, we'll ask again in 30 days.";
+    }
+
     private async Task PreparePreviewAsync()
     {
         RefreshPreview.Visibility = Visibility.Collapsed;
@@ -55,10 +64,9 @@ public partial class StudyWindow : Window
             if (!IsVisible) return;
             _draft = draft;
             Preview.Text = body ?? "";
-            Send.IsEnabled = Preview.Text.Length > 0;
-            Status.Text = Send.IsEnabled
-                ? "Review your first report below. Sharing is optional."
-                : "No report yet. After a minute plugged in with power and ambient readings, refresh here or open Settings > Community > Thermal Study.";
+            ViewReport.IsEnabled = Send.IsEnabled = Preview.Text.Length > 0;
+            if (Send.IsEnabled) UpdateReminderText();
+            else Status.Text = "No report yet. After a minute plugged in with power and ambient readings, refresh here or open Settings > Community > Thermal Study.";
         }
         catch { Status.Text = "Could not prepare the report. Nothing was sent."; }
         if (!Send.IsEnabled) RefreshPreview.Visibility = Visibility.Visible;
@@ -70,37 +78,46 @@ public partial class StudyWindow : Window
     {
         Dismiss.Content = "CLOSE";
         Dismiss.Style = (Style)FindResource("Button.Primary");
-        Send.Visibility = Visibility.Collapsed;
-        ReminderRow.Visibility = Visibility.Collapsed;
-        SharingOptions.Visibility = s.Pending ? Visibility.Visible : Visibility.Collapsed;
-        Withdraw.Visibility = Visibility.Collapsed;
+        Send.Visibility = Invitation.Visibility = ReminderRow.Visibility = Preview.Visibility = Visibility.Collapsed;
+        Withdraw.Content = s.Phase == "first" ? "Cancel reports" : "Cancel follow-up";
+        Withdraw.Visibility = s.Pending ? Visibility.Visible : Visibility.Collapsed;
         Confirmation.Visibility = Visibility.Collapsed;
-        Preview.Text = $"Study ID  {s.Id:N}";
-        Status.Text = s.Pending
-            ? (s.Phase == "first" ? "First report unconfirmed. Retry" : "First report received. Follow-up") +
-              $" due {DateTimeOffset.FromUnixTimeSeconds(s.Next).LocalDateTime:g}."
-            : $"Study status: {s.Phase}. No more reports scheduled.";
+        StudyId.Text = $"Study ID   {s.Id:N}";
+        StudyId.Visibility = Visibility.Visible;
+        var next = DateTimeOffset.FromUnixTimeSeconds(s.Next).LocalDateTime;
+        (Heading.Text, Status.Text) = s.Phase switch
+        {
+            "first" => ("Waiting to send your first report", $"DeltaT will try again on {next:f}."),
+            "second" => ("Thank you for sharing your readings",
+                $"Your first report arrived. DeltaT will send one follow-up on {next:f}, then stop."),
+            "complete" => ("Thank you for completing the study", "Both reports arrived. No more reports are scheduled."),
+            "cancelled" => ("Sharing cancelled", "DeltaT will send no further reports."),
+            "no data" => ("No readings available", "There were no eligible readings to send. The study has ended."),
+            _ => ("The study has ended", "DeltaT could not confirm delivery. No more reports are scheduled.")
+        };
+    }
+
+    private void OnPreview(object sender, RoutedEventArgs e)
+    {
+        bool show = Preview.Visibility != Visibility.Visible;
+        Preview.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ViewReport.Content = show ? "Hide report" : "Preview my report";
     }
 
     private void OnDismiss(object sender, RoutedEventArgs e) => Close();
 
-    private void OnSharingOptions(object sender, RoutedEventArgs e)
+    private void OnKeep(object sender, RoutedEventArgs e)
     {
-        if (_busy) return;
-        if (Confirmation.Visibility == Visibility.Visible)
-        {
-            Confirmation.Visibility = Visibility.Collapsed;
-            return;
-        }
-        Withdraw.Visibility = Withdraw.Visibility == Visibility.Visible
-            ? Visibility.Collapsed : Visibility.Visible;
+        Confirmation.Visibility = Visibility.Collapsed;
+        Withdraw.Visibility = Visibility.Visible;
+        Dismiss.Focus();
     }
 
     private void OnWithdraw(object sender, RoutedEventArgs e)
     {
         Confirmation.Visibility = Visibility.Visible;
         Withdraw.Visibility = Visibility.Collapsed;
-        Dismiss.Focus();
+        Keep.Focus();
     }
 
     private async void OnStudyAction(object sender, RoutedEventArgs e)
@@ -110,7 +127,7 @@ public partial class StudyWindow : Window
         if (withdrawing && _study.State?.Pending != true) return;
         if (!withdrawing && (_study.State != null || _draft == null)) return;
         _busy = true;
-        Send.IsEnabled = ConfirmWithdraw.IsEnabled = Dismiss.IsEnabled = SharingOptions.IsEnabled = false;
+        Send.IsEnabled = ConfirmWithdraw.IsEnabled = Dismiss.IsEnabled = Keep.IsEnabled = false;
         try
         {
             if (withdrawing)
@@ -130,7 +147,7 @@ public partial class StudyWindow : Window
         finally
         {
             Send.IsEnabled = _study.State == null && _draft != null && Preview.Text.Length > 0;
-            ConfirmWithdraw.IsEnabled = Dismiss.IsEnabled = SharingOptions.IsEnabled = true;
+            ConfirmWithdraw.IsEnabled = Dismiss.IsEnabled = Keep.IsEnabled = true;
             _busy = false;
             Dismiss.Focus();
         }

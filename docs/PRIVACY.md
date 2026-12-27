@@ -20,7 +20,7 @@ Existing users get a local preview on first open after upgrading to v2.6.6.
 New installations get the invitation 30 days after first launch. Closing it
 or choosing **No thanks** sends nothing and schedules another invitation
 in 30 days. DeltaT shows a Windows notification when an invitation is due.
-Use **Stop study reminders** to turn off invitations and their notifications.
+Use **Don't ask again** to turn off invitations and their notifications.
 You can reopen the preview from Settings >
 Community > Thermal Study. Only **Agree and send now** authorizes the two reports below.
 Skipping keeps all features. DeltaT sends the first report immediately from
