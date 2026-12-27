@@ -871,14 +871,18 @@ public partial class App : Application
             return false;
         bool trayOnly = _window is not { IsVisible: true } || _window.WindowState == WindowState.Minimized;
         var now = DateTimeOffset.UtcNow;
-        if (!_invitations.Due(now, _study.State, trayOnly)) return false;
-        if (trayOnly)
+        if (!_invitations.Due(now, _study.State, notification: false)) return false;
+        if (_tray is not null && _invitations.Due(now, _study.State, notification: true))
         {
-            _tray?.ShowInfo("Help improve DeltaT's accuracy",
-                "Open DeltaT to review the optional thermal study. You choose whether to share.");
-            _invitations.ToastShown(now);
-            return false;
+            try
+            {
+                _invitations.ToastShown(now);
+                _tray.ShowInfo("Help improve DeltaT's accuracy",
+                    "Review the optional thermal study in DeltaT. Your readings help us test predictions across different PCs.");
+            }
+            catch (Exception ex) { Log("study-notification", ex); }
         }
+        if (trayOnly) return false;
 
         if (Windows.OfType<Window>().Any(w => w.Owner == _window && w.IsVisible))
             return false;
@@ -889,7 +893,7 @@ public partial class App : Application
             try
             {
                 if (_window is { IsVisible: true, IsEnabled: true } &&
-                    _invitations.Due(DateTimeOffset.UtcNow, _study.State, trayOnly: false))
+                    _invitations.Due(DateTimeOffset.UtcNow, _study.State, notification: false))
                     ReviewStudy(_window);
             }
             catch (Exception ex) { Log("study-review", ex); }

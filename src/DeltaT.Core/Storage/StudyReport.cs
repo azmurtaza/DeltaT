@@ -13,9 +13,9 @@ public sealed class StudyInvitations(SettingsStore settings)
             settings.SetTimestamp(SettingsKeys.StudyReviewDue, freshInstall ? now.AddDays(30) : now);
     }
 
-    public bool Due(DateTimeOffset now, StudyState? state, bool trayOnly) =>
+    public bool Due(DateTimeOffset now, StudyState? state, bool notification) =>
         state is null && !Disabled && settings.GetTimestamp(SettingsKeys.StudyReviewDue) <= now &&
-        (!trayOnly || settings.GetTimestamp(SettingsKeys.StudyToastDue) is not { } next || next <= now);
+        (!notification || settings.GetTimestamp(SettingsKeys.StudyToastDue) is not { } next || next <= now);
 
     public void ToastShown(DateTimeOffset now) =>
         settings.SetTimestamp(SettingsKeys.StudyToastDue, now.AddDays(30));
