@@ -416,9 +416,19 @@ public partial class App : Application
                 if (IsSimulated && _db != null)
                 {
                     using var demo = new StudyService(_db);
-                    var study = new StudyWindow(demo) { Owner = _window };
+                    var sample = StudyState.Join(new Guid("d311a400-0000-4000-8000-000000000001"),
+                        DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "").Delivered();
+                    var study = new StudyWindow(demo, sample) { Owner = _window };
                     study.Show();
                     await Shot(study, "thermal-study");
+                    if (study.FindName("SharingOptions") is Button options &&
+                        study.FindName("Withdraw") is Button withdraw)
+                    {
+                        options.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        await Shot(study, "thermal-study-options");
+                        withdraw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        await Shot(study, "thermal-study-confirmation");
+                    }
                     study.Close();
                 }
             }

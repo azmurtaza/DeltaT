@@ -10,10 +10,15 @@ public partial class StudyWindow : Window
     private StudyState? _draft;
     private bool _busy;
 
-    internal StudyWindow(StudyService study)
+    internal StudyWindow(StudyService study, StudyState? simulatedState = null)
     {
         InitializeComponent();
         _study = study;
+        if (App.IsSimulated && simulatedState is not null)
+        {
+            ShowState(simulatedState);
+            return;
+        }
         if (!StudyService.Configured || App.IsSimulated)
         {
             Status.Text = "Study unavailable in this build. Nothing is sent.";
@@ -22,7 +27,7 @@ public partial class StudyWindow : Window
         Closing += (_, e) => e.Cancel = _busy;
         Loaded += async (_, _) =>
         {
-            if (_study.State != null) { ShowState(); return; }
+            if (_study.State is { } state) { ShowState(state); return; }
             Status.Text = "Preparing a local preview. Nothing sent.";
             try
             {
@@ -37,12 +42,14 @@ public partial class StudyWindow : Window
         };
     }
 
-    private void ShowState()
+    private void ShowState(StudyState s)
     {
-        if (_study.State is not { } s) return;
-        Cancel.Content = "CLOSE";
-        Send.Content = "CANCEL SHARING";
-        Send.IsEnabled = s.Pending;
+        Dismiss.Content = "CLOSE";
+        Dismiss.Style = (Style)FindResource("Button.Primary");
+        Send.Visibility = Visibility.Collapsed;
+        SharingOptions.Visibility = s.Pending ? Visibility.Visible : Visibility.Collapsed;
+        Withdraw.Visibility = Visibility.Collapsed;
+        Confirmation.Visibility = Visibility.Collapsed;
         Preview.Text = $"Study ID  {s.Id:N}";
         Status.Text = s.Pending
             ? (s.Phase == "first" ? "First report unconfirmed. Retry" : "First report received. Follow-up") +
@@ -50,27 +57,57 @@ public partial class StudyWindow : Window
             : $"Study status: {s.Phase}. No more reports scheduled.";
     }
 
-    private async void OnSend(object sender, RoutedEventArgs e)
+    private void OnDismiss(object sender, RoutedEventArgs e) => Close();
+
+    private void OnSharingOptions(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
+        if (Confirmation.Visibility == Visibility.Visible)
+        {
+            Confirmation.Visibility = Visibility.Collapsed;
+            return;
+        }
+        Withdraw.Visibility = Withdraw.Visibility == Visibility.Visible
+            ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnWithdraw(object sender, RoutedEventArgs e)
+    {
+        Confirmation.Visibility = Visibility.Visible;
+        Withdraw.Visibility = Visibility.Collapsed;
+        Dismiss.Focus();
+    }
+
+    private async void OnStudyAction(object sender, RoutedEventArgs e)
+    {
+        if (_busy || App.IsSimulated) return;
+        bool withdrawing = ReferenceEquals(sender, ConfirmWithdraw);
+        if (withdrawing && _study.State?.Pending != true) return;
+        if (!withdrawing && (_study.State != null || _draft == null)) return;
         _busy = true;
-        Send.IsEnabled = Cancel.IsEnabled = false;
+        Send.IsEnabled = ConfirmWithdraw.IsEnabled = Dismiss.IsEnabled = SharingOptions.IsEnabled = false;
         try
         {
-            if (_study.State == null && _draft != null)
+            if (withdrawing)
+                await Task.Run(_study.CancelAsync);
+            else if (_draft is { } draft)
             {
                 Status.Text = "Sending the first report...";
                 var body = Preview.Text;
-                await Task.Run(() => _study.AgreeAsync(_draft, body));
+                await Task.Run(() => _study.AgreeAsync(draft, body));
             }
-            else await Task.Run(_study.CancelAsync);
-            ShowState();
+            if (_study.State is { } state) ShowState(state);
         }
         catch
         {
             Status.Text = "Could not confirm the change. Check the study status in Settings.";
-            Send.IsEnabled = _study.State?.Pending == true;
         }
-        finally { Cancel.IsEnabled = true; _busy = false; }
+        finally
+        {
+            Send.IsEnabled = _study.State == null && _draft != null && Preview.Text.Length > 0;
+            ConfirmWithdraw.IsEnabled = Dismiss.IsEnabled = SharingOptions.IsEnabled = true;
+            _busy = false;
+            Dismiss.Focus();
+        }
     }
 }
