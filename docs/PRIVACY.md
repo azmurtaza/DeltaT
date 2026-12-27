@@ -16,9 +16,12 @@ Nothing you don't take action on is ever sent off your device.
 
 ## Optional thermal study
 
-DeltaT offers a local preview the first time you open the main window in
-a study-enabled build with the direct invitation. Closing it or choosing
-**No thanks** sends nothing. You can reopen the preview from Settings >
+Existing users get a local preview on first open after upgrading to v2.6.6.
+New installations get the invitation 30 days after first launch. Closing it
+or choosing **No thanks** sends nothing and schedules another invitation
+in 30 days. Use **Stop study reminders** to turn off invitations. When the
+app is in the tray, a notification invites you to open the preview.
+You can reopen the preview from Settings >
 Community > Thermal Study. Only **Agree and send now** authorizes the two reports below.
 Skipping keeps all features. DeltaT sends the first report immediately from
 the preceding 30 days of available measurements. The second uses the next

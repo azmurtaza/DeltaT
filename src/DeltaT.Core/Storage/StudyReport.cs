@@ -2,6 +2,31 @@ using System.Text.Json;
 
 namespace DeltaT.Core.Storage;
 
+// Invitations and consent are independent. Only StudyService.AgreeAsync can schedule an upload.
+public sealed class StudyInvitations(SettingsStore settings)
+{
+    public bool Disabled => settings.GetBool(SettingsKeys.StudyReminderOff, false);
+
+    public void Initialize(DateTimeOffset now, bool freshInstall)
+    {
+        if (settings.GetTimestamp(SettingsKeys.StudyReviewDue) is null)
+            settings.SetTimestamp(SettingsKeys.StudyReviewDue, freshInstall ? now.AddDays(30) : now);
+    }
+
+    public bool Due(DateTimeOffset now, StudyState? state, bool trayOnly) =>
+        state is null && !Disabled && settings.GetTimestamp(SettingsKeys.StudyReviewDue) <= now &&
+        (!trayOnly || settings.GetTimestamp(SettingsKeys.StudyToastDue) is not { } next || next <= now);
+
+    public void ToastShown(DateTimeOffset now) =>
+        settings.SetTimestamp(SettingsKeys.StudyToastDue, now.AddDays(30));
+
+    public void Dismiss(DateTimeOffset now, bool disabled)
+    {
+        settings.SetBool(SettingsKeys.StudyReminderOff, disabled);
+        settings.SetTimestamp(SettingsKeys.StudyReviewDue, now.AddDays(30));
+    }
+}
+
 public sealed record StudyState(Guid Id, long Start, string Endpoint, string Phase, long Next, int Attempts, long SampleTime = 0)
 {
     public const long Month = 30L * 86400;

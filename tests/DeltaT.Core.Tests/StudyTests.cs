@@ -6,6 +6,47 @@ namespace DeltaT.Core.Tests;
 
 public class StudyTests
 {
+    [Theory]
+    [InlineData(true, 30)]
+    [InlineData(false, 0)]
+    public void InvitationsSurviveRestartsWithoutGrantingConsent(bool fresh, int days)
+    {
+        string file = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".db");
+        var db = new DeltaTDb(file);
+        try
+        {
+            var start = DateTimeOffset.UnixEpoch.AddDays(100);
+            var due = start.AddDays(days);
+            var invites = new StudyInvitations(new SettingsStore(db));
+            invites.Initialize(start, fresh);
+            invites = new StudyInvitations(new SettingsStore(db));
+            invites.Initialize(start.AddDays(1), false);
+            Assert.False(invites.Due(due.AddSeconds(-1), null, false));
+            Assert.True(invites.Due(due, null, true));
+            invites.ToastShown(due);
+            Assert.False(invites.Due(due, null, true));
+            Assert.True(invites.Due(due, null, false));
+            invites.Dismiss(due, false);
+            invites = new StudyInvitations(new SettingsStore(db));
+            Assert.False(invites.Due(due.AddDays(30).AddSeconds(-1), null, false));
+            Assert.True(invites.Due(due.AddDays(30), null, true));
+            var joined = StudyState.Join(Guid.NewGuid(), 1000, "target");
+            foreach (string phase in new[] { "first", "second", "complete", "cancelled", "expired" })
+                Assert.False(invites.Due(due.AddDays(60), joined with { Phase = phase }, false));
+            invites.Dismiss(due.AddDays(30), true);
+            var saved = new SettingsStore(db);
+            Assert.False(new StudyInvitations(saved).Due(due.AddDays(100), null, false));
+            Assert.Null(saved.Get("study.consent.v1"));
+        }
+        finally
+        {
+            using var connection = db.Open();
+            Microsoft.Data.Sqlite.SqliteConnection.ClearPool(connection);
+            connection.Close();
+            File.Delete(file);
+        }
+    }
+
     [Fact]
     public void TwoOnlyAndRespectWithdrawal()
     {

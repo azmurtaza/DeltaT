@@ -40,7 +40,7 @@
                 <TextBlock Text="HELP IMPROVE TEMPERATURE PREDICTIONS" FontFamily="Bahnschrift" FontSize="19"
                            Foreground="{StaticResource Brush.Accent}"/>
                 <TextBlock Style="{StaticResource Text.Body}" Margin="0,12" TextWrapping="Wrap"
-                    Text="Agree to send two reports for DeltaT model training to the developer via Cloudflare. The first sends now using the last 30 days. The next sends automatically after 30 days using new readings. Cancel in Settings > Community before it sends. Offline retries last up to 7 days. The developer keeps reports for up to 90 days. The host may log IPs."/>
+                    Text="Your readings help us test and improve temperature predictions across different PCs and workloads. Agreeing sends a sample from the past 30 days now and a second automatically in 30 days to the developer via Cloudflare. Cancel in Settings > Community. Retries last up to 7 days. Reports are kept up to 90 days. Cloudflare may log IPs."/>
                 <DockPanel LastChildFill="False" Margin="0,0,0,12">
                     <Button x:Name="RefreshPreview" DockPanel.Dock="Left" Content="REFRESH"
                             Visibility="Collapsed" Style="{StaticResource Button.Link}" Click="OnRefresh"/>
@@ -53,6 +53,12 @@
                         <Button x:Name="Send" Content="AGREE AND SEND NOW" Style="{StaticResource Button.Primary}"
                                 Margin="12,0,0,0" IsEnabled="False" Click="OnStudyAction"/>
                     </StackPanel>
+                </DockPanel>
+                <DockPanel x:Name="ReminderRow" Margin="0,0,0,12">
+                    <CheckBox x:Name="StopReminders" Style="{StaticResource Toggle}" DockPanel.Dock="Right"
+                              AutomationProperties.Name="Stop study reminders"/>
+                    <TextBlock Style="{StaticResource Text.Body}" VerticalAlignment="Center"
+                               Text="Stop study reminders (otherwise every 30 days)"/>
                 </DockPanel>
                 <TextBlock x:Name="Status" Style="{StaticResource Text.Body}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                 <TextBlock Style="{StaticResource Text.Dim}" TextWrapping="Wrap" Margin="0,0,0,12"

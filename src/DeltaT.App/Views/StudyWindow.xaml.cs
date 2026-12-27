@@ -9,6 +9,11 @@ public partial class StudyWindow : Window
     private readonly StudyService _study;
     private StudyState? _draft;
     private bool _busy;
+    internal bool RemindersDisabled
+    {
+        get => StopReminders.IsChecked == true;
+        set => StopReminders.IsChecked = value;
+    }
 
     internal StudyWindow(StudyService study, StudyState? simulatedState = null, bool previewDemo = false)
     {
@@ -66,6 +71,7 @@ public partial class StudyWindow : Window
         Dismiss.Content = "CLOSE";
         Dismiss.Style = (Style)FindResource("Button.Primary");
         Send.Visibility = Visibility.Collapsed;
+        ReminderRow.Visibility = Visibility.Collapsed;
         SharingOptions.Visibility = s.Pending ? Visibility.Visible : Visibility.Collapsed;
         Withdraw.Visibility = Visibility.Collapsed;
         Confirmation.Visibility = Visibility.Collapsed;

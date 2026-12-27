@@ -593,6 +593,7 @@ public partial class App : Application
         _scoreTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _scoreTimer.Tick += (_, _) =>
         {
+            CheckStudyInvitation();
             Task.Run(() =>
             {
                 try { _scores!.Compute(DateTimeOffset.UtcNow); }
@@ -640,7 +641,11 @@ public partial class App : Application
         if (!simulate && _uishotDir is null)
         {
             if (StudyService.Configured)
+            {
                 _study = new StudyService(_db);
+                _invitations = new StudyInvitations(_settings);
+                _invitations.Initialize(DateTimeOffset.UtcNow, !_settings.GetBool(SettingsKeys.FirstRunDone, false));
+            }
             Version running = UpdateService.CurrentVersion;
             _pendingWhatsNew = Core.Updates.WhatsNewGate.Evaluate(
                 running,
@@ -777,25 +782,7 @@ public partial class App : Application
             _window.WindowState = WindowState.Normal;
         _window.Activate();
 
-        // A tray-only launch must not consume the invitation. Opening the review
-        // replaces this release's changelog and never grants consent.
-        if (_study is { State: null } && !_settings!.GetBool(SettingsKeys.StudyReviewShown, false)
-            && !_studyReviewQueued)
-        {
-            _pendingWhatsNew = null;
-            _studyReviewQueued = true;
-            Dispatcher.BeginInvoke(() =>
-            {
-                try
-                {
-                    if (_window.IsVisible && _study.State is null)
-                        ReviewStudy(_window);
-                }
-                catch (Exception ex) { Log("study-review", ex); }
-                finally { _studyReviewQueued = false; }
-            });
-            return;
-        }
+        if (CheckStudyInvitation()) return;
 
         // First time the window is actually up this session, surface the what's-new popup if
         // this launch upgraded into a version with notes. Deferred so ShowMainWindow returns
@@ -875,7 +862,41 @@ public partial class App : Application
     }
 
     private StudyService? _study;
+    private StudyInvitations? _invitations;
     private bool _studyReviewQueued;
+
+    private bool CheckStudyInvitation()
+    {
+        if (_study is null || _invitations is null || _studyReviewQueued || _quitting)
+            return false;
+        bool trayOnly = _window is not { IsVisible: true } || _window.WindowState == WindowState.Minimized;
+        var now = DateTimeOffset.UtcNow;
+        if (!_invitations.Due(now, _study.State, trayOnly)) return false;
+        if (trayOnly)
+        {
+            _tray?.ShowInfo("Help improve DeltaT's accuracy",
+                "Open DeltaT to review the optional thermal study. You choose whether to share.");
+            _invitations.ToastShown(now);
+            return false;
+        }
+
+        if (Windows.OfType<Window>().Any(w => w.Owner == _window && w.IsVisible))
+            return false;
+        _pendingWhatsNew = null;
+        _studyReviewQueued = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                if (_window is { IsVisible: true, IsEnabled: true } &&
+                    _invitations.Due(DateTimeOffset.UtcNow, _study.State, trayOnly: false))
+                    ReviewStudy(_window);
+            }
+            catch (Exception ex) { Log("study-review", ex); }
+            finally { _studyReviewQueued = false; }
+        });
+        return true;
+    }
 
     internal void ReviewStudy(Window? owner)
     {
@@ -884,9 +905,15 @@ public partial class App : Application
             MessageBox.Show("The thermal study is unavailable in this build. Nothing is shared.", "DeltaT");
             return;
         }
-        var review = new StudyWindow(_study) { Owner = owner };
-        review.ContentRendered += (_, _) => _settings!.SetDeferred(SettingsKeys.StudyReviewShown, "1");
-        review.ShowDialog();
+        var review = new StudyWindow(_study) { Owner = owner, RemindersDisabled = _invitations!.Disabled };
+        try
+        {
+            _studyReviewQueued = true;
+            review.ShowDialog();
+            if (_study.State is null)
+                _invitations.Dismiss(DateTimeOffset.UtcNow, review.RemindersDisabled);
+        }
+        finally { _studyReviewQueued = false; }
     }
 
     internal static void OpenIssues()
