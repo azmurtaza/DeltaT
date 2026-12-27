@@ -38,7 +38,6 @@ public partial class App : Application
     private ScoreCoordinator? _scores;
     private RemarksCoordinator? _remarks;
     private UpdateService? _updates;
-    private FeedbackService? _feedback;
     private DiagnosticLog? _diagnosticLog;
     private TrayManager? _tray;
     private MainViewModel? _vm;
@@ -50,7 +49,6 @@ public partial class App : Application
     private string? _uishotDbDir;
     private DeltaT.Core.Updates.WhatsNewRelease? _pendingWhatsNew;
     private FingerprintWindow? _fingerprintWindow;
-    private FeedbackWindow? _feedbackWindow;
 
     public static bool IsSimulated { get; private set; }
 
@@ -415,6 +413,14 @@ public partial class App : Application
                     }
                 }
                 whatsNew.Close();
+                if (IsSimulated && _db != null)
+                {
+                    using var demo = new StudyService(_db);
+                    var study = new StudyWindow(demo) { Owner = _window };
+                    study.Show();
+                    await Shot(study, "thermal-study");
+                    study.Close();
+                }
             }
         }
         catch (Exception ex)
@@ -500,7 +506,6 @@ public partial class App : Application
         // handed to the installer is the one now running, the record is cleared and the next
         // update starts from a clean slate.
         _updates.ReconcileLastAttempt();
-        _feedback = new FeedbackService(machine, IsElevated());
         var settingsVm = new SettingsViewModel(_settings, _ambient, _scores, machine, profile, _db,
             _updates, _monitor, _diagnosticLog, () => _monitor.Latest, simulate,
             showUpdatesPanel: _uishotDir is not null);
@@ -620,6 +625,8 @@ public partial class App : Application
         // (see ShowMainWindow), so a silent tray-start login doesn't pop it over nothing.
         if (!simulate && _uishotDir is null)
         {
+            if (StudyService.Configured)
+                _study = new StudyService(_db);
             Version running = UpdateService.CurrentVersion;
             _pendingWhatsNew = Core.Updates.WhatsNewGate.Evaluate(
                 running,
@@ -833,23 +840,23 @@ public partial class App : Application
         return (bouts, DeltaT.Core.Scoring.BaselineBuilder.MinLoadedSessions);
     }
 
-    public void OpenFeedbackWindow(bool asIdea = false)
+    private StudyService? _study;
+
+    internal void ReviewStudy(Window? owner)
     {
-        if (_feedbackWindow is not null)
+        if (_study is null)
         {
-            if (_feedbackWindow.WindowState == WindowState.Minimized)
-                _feedbackWindow.WindowState = WindowState.Normal;
-            _feedbackWindow.Activate();
+            MessageBox.Show("The thermal study is unavailable in this build. Nothing is shared.", "DeltaT");
             return;
         }
-        if (_feedback is null || _settings is null)
-            return;
-        var vm = new FeedbackViewModel(_feedback, _settings);
-        if (asIdea)
-            vm.IsIdea = true; // preselect the "idea" kind; the user can still switch to "bug"
-        _feedbackWindow = new FeedbackWindow { DataContext = vm, Owner = _window };
-        _feedbackWindow.Closed += (_, _) => _feedbackWindow = null;
-        _feedbackWindow.Show();
+        new StudyWindow(_study) { Owner = owner }.ShowDialog();
+    }
+
+    internal static void OpenIssues()
+    {
+        const string url = "https://github.com/azmurtaza/DeltaT/issues/new/choose";
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch { MessageBox.Show("Open " + url + " in your browser.", "DeltaT"); }
     }
 
     public void OpenDonateWindow() =>
@@ -880,6 +887,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _quitting = true;
+        _study?.Dispose();
         if (_watchingPower)
         {
             PowerManager.PowerSupplyStatusChanged -= PowerChanged;

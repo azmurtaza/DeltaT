@@ -35,3 +35,6 @@ scratchpad/
 uishot-recovery/
 *scratch-uishot/
 sensor-dump.txt
+
+__pycache__/
+.wrangler/

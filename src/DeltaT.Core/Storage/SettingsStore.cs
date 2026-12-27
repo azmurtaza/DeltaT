@@ -160,7 +160,6 @@ public static class SettingsKeys
     public const string UpdateFailureNoticed = "app.updateFailNoticed";    // version whose failure was already reported to the user
 
     public const string WhatsNewShownVersion = "app.whatsNewShown"; // "M.m.b" of the last release whose what's-new popup was shown
-    public const string FeedbackContact = "feedback.lastContact";   // last contact info typed into a feedback report, remembered for next time
 
     // Overclocker-friendly warning limits. Concern override is the sustained-average
     // temperature past which DeltaT treats the machine as too hot; null = use the

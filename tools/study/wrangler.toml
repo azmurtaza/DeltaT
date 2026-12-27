@@ -1,0 +1,18 @@
+name = "deltat-study"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "deltat-study"
+database_id = "dba0372a-d5c7-4bfa-bdb9-abb0a11c6af7"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "26501"
+simple = { limit = 10, period = 60 }
+
+[triggers]
+crons = ["0 * * * *"]

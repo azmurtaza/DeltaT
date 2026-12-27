@@ -59,8 +59,10 @@ public partial class SettingsView : UserControl
             vm.SearchCityCommand.Execute(null);
     }
 
-    private void OnSendFeedback(object sender, RoutedEventArgs e) =>
-        ((App)Application.Current).OpenFeedbackWindow();
+    private void OnStudy(object sender, RoutedEventArgs e) =>
+        ((App)Application.Current).ReviewStudy(Window.GetWindow(this));
+
+    private void OnIssues(object sender, RoutedEventArgs e) => App.OpenIssues();
 
     private void OnSupportDeltaT(object sender, RoutedEventArgs e) =>
         ((App)Application.Current).OpenDonateWindow();

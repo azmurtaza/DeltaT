@@ -4,7 +4,7 @@
 
 DeltaT runs in the Windows system tray and learns how your CPU and GPU respond to load, weather, power draw and fan speed. When temperatures drift, it shows what changed and which cooling problems fit the readings.
 
-[Project site](https://azmurtaza.github.io/DeltaT/) · [Download the latest Windows installer](https://github.com/azmurtaza/DeltaT/releases/latest) · [What changed in v2.6.0](https://github.com/azmurtaza/DeltaT/releases/tag/v2.6.0)
+[Project site](https://azmurtaza.github.io/DeltaT/) · [Download the latest Windows installer](https://github.com/azmurtaza/DeltaT/releases/latest) · [What changed in v2.6.5](https://github.com/azmurtaza/DeltaT/releases/tag/v2.6.5)
 
 ## Why is this laptop running hotter?
 
@@ -61,7 +61,7 @@ DeltaT does not ship that driver any more. It reads the CPU through **PawnIO**, 
 
 You can also decline the driver entirely. DeltaT still runs, reads your fans, GPU, drive and battery, and on supported laptops still reads a real CPU temperature straight from the firmware, the same channel the manufacturer's own app uses. It tells you plainly which readings you are missing rather than showing you blanks.
 
-Everything else DeltaT does is driver free by design, and nothing it measures ever leaves your machine. There is no account, no telemetry, and no cloud. The only thing that goes out is the weather, and the only thing that comes back is the outside temperature.
+DeltaT keeps measurements local by default. The optional thermal study is described in [Privacy](docs/PRIVACY.md).
 
 ## What it does
 
@@ -93,9 +93,9 @@ Everything else DeltaT does is driver free by design, and nothing it measures ev
 - **Fixed indoor temperature mode**: if your machine lives in a climate controlled room, you can score your temperature rise against a fixed indoor temperature you set instead of the outside weather. DeltaT keeps a separate baseline for this mode and switches between the two without ever mixing them, so neither regime pollutes the other, and detection accuracy is unchanged
 - **Cooling setups, if your airflow changes day to day**: DeltaT cannot see airflow it has no sensor for, so a laptop cooler pad turned down, or a side panel taken off, just looks like the machine running hotter, which is exactly what degrading paste looks like. Name each arrangement you actually use in Settings and DeltaT learns a separate normal for each one, switching between them from Settings or the tray icon with nothing relearned and nothing thrown away. Recalibrate is still the right answer for a one-off permanent change like new fans or a clean out; this is for the changes you make and undo
 - **A remarks feed that actually watches**: short observations as things happen, including temperatures climbing or falling at similar load, a silent fan profile trading degrees for quiet, a fan running slow for its own history, a widening hotspot gap, battery and SSD wear milestones, a throttle free month, drift and step changes, and fingerprint results. Rate limited, so it stays observant rather than noisy
-- **Report a bug or idea**: a Feedback button in Settings sends your note straight to the developer, with no account and no public thread. Your app version, Windows version, and PC model ride along so a report is reproducible. Nothing else about your machine is sent. A warning notification is now clickable too, opening straight to the remark's full explanation, and after an update DeltaT shows a one-time summary of what changed so a new version never alters behaviour on you silently
+- **Bugs and ideas** go to [public GitHub Issues](https://github.com/azmurtaza/DeltaT/issues/new/choose) from Settings > Community. Never attach private reports.
 - **Support DeltaT**: entirely optional, a tip jar in Settings if DeltaT earned its keep. DeltaT stays free with no account and nothing collected either way
-- **Private by default**: every reading, baseline, score and history entry stays in a database on your own machine. The only things that ever leave are the weather lookup for your area, the check for a new version, and a feedback report if you choose to send one. Full details in [docs/PRIVACY.md](docs/PRIVACY.md)
+- **Private by default**. The optional study sends two limited samples only after agreement. See the [privacy policy](docs/PRIVACY.md).
 
 ## How the score works
 

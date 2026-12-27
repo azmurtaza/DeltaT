@@ -20,6 +20,14 @@ public static class WhatsNewNotes
         // Style: this is a technical app, so cover EVERY new thing in real detail (see the
         // "What's-new content" rule in CLAUDE.md). One item per genuinely new capability, each
         // body explaining what it does, how it works, and why it matters. No "a few small changes".
+        new WhatsNewRelease(new Version(2, 6, 5),
+            "Help improve DeltaT's temperature predictions. Joining the thermal study is optional. Skipping keeps every feature.",
+            new WhatsNewItem[]
+            {
+                new("Two reports, only with permission", "Open Thermal Study to review the data. Agreeing sends one sample from existing history immediately and a second automatically after 30 days. Closing this invitation sends nothing."),
+                new("Change your mind", "Cancel the follow-up in Settings under Community. No further reports are scheduled after the second one."),
+                new("GitHub Issues", "Use Settings to open a public GitHub issue for a bug or idea. This replaces the retired feedback form. Keep thermal reports private.")
+            }),
         new WhatsNewRelease(new Version(2, 6, 0),
             "Why does the CPU score say 85 when every subsystem reads 100? The dashboard now shows where each point went. You can also go back to a temperature spike and see the clock speed recorded at the time.",
             new WhatsNewItem[]

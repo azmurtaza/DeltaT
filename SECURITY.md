@@ -36,7 +36,7 @@ In scope:
 - The DeltaT application and anything it does with its administrator rights.
 - The installer, including the step that downloads and verifies the PawnIO setup.
 - The auto update path, which downloads and runs a setup file on your machine.
-- The in app feedback reporter and the backend it posts to.
+- The optional thermal study and its receiver.
 
 Out of scope:
 
@@ -99,9 +99,4 @@ For completeness, since it bears on privacy rather than on exploitation:
   to BigDataCloud to turn into a place name. That is what makes summer and winter
   readings comparable.
 - It checks GitHub for a newer release.
-- Nothing else leaves your machine unless you press the feedback button, which
-  sends your note plus your app version, Windows version, PC model, CPU, and
-  whether you were elevated.
-
-Your temperature history, baseline, and trends stay in a local database on your
-own machine and are never uploaded.
+- The optional study sends two limited reports after informed agreement. See [Privacy](docs/PRIVACY.md).

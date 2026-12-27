@@ -10,17 +10,21 @@ public partial class WhatsNewWindow : Window
         InitializeComponent();
         DataContext = release;
         Version v = release.Version;
+        if (v == new Version(2, 6, 5)) Secondary.Content = "THERMAL STUDY";
         TitleText.Text = $"What's new in v{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
         IntroText.Text = release.Intro;
     }
 
     private void OnCloseChrome(object sender, RoutedEventArgs e) => Close();
 
-    /// <summary>Close the popup and open the feedback reporter preset to "idea", so a user who
-    /// thinks a feature should have shipped can ask for it straight from the what's-new screen.</summary>
     private void OnRequestFeature(object sender, RoutedEventArgs e)
     {
+        if (DataContext is WhatsNewRelease release && release.Version == new Version(2, 6, 5))
+        {
+            ((App)Application.Current).ReviewStudy(this);
+            return;
+        }
         Close();
-        ((App)Application.Current).OpenFeedbackWindow(asIdea: true);
+        App.OpenIssues();
     }
 }

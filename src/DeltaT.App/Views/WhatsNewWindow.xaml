@@ -53,7 +53,7 @@
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,16,0,0">
                 <Button Style="{StaticResource Button.Primary}" Content="GOT IT"
                         Padding="24,9" Click="OnCloseChrome"/>
-                <Button Style="{StaticResource Button.Ghost}" Content="REQUEST A FEATURE"
+                <Button Style="{StaticResource Button.Ghost}" x:Name="Secondary" Content="REQUEST A FEATURE"
                         Margin="10,0,0,0" Click="OnRequestFeature"/>
             </StackPanel>
 

@@ -38,7 +38,7 @@ Concretely:
 ## Where this applies
 
 Anywhere the project happens: issues, pull requests, discussions, commit
-messages, code review, and the in app feedback reports. It also applies when you
+messages, code review, and GitHub issues. It also applies when you
 are representing DeltaT somewhere else, such as posting about it on Reddit or
 answering questions about it in another community.
 

@@ -13,7 +13,7 @@
     <AssemblyTitle>DeltaT</AssemblyTitle>
     <Product>DeltaT</Product>
     <Description>Your PC's thermal diagnostician</Description>
-    <Version>2.6.0</Version>
+    <Version>2.6.5</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -33,5 +33,8 @@
     <ProjectReference Include="..\DeltaT.Core\DeltaT.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(StudyEndpoint)' != ''">
+    <AssemblyMetadata Include="StudyEndpoint" Value="$(StudyEndpoint)" />
+  </ItemGroup>
 </Project>
 
